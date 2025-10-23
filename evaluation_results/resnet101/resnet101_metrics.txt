@@ -1,0 +1,12 @@
+Evaluation Results for resnet101
+==================================================
+
+Accuracy: 0.9100
+Precision: 0.9194
+Recall: 0.8143
+F1-Score: 0.8636
+AUROC: 0.9504
+
+Confusion Matrix:
+[[125   5]
+ [ 13  57]]

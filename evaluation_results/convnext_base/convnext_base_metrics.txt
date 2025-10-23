@@ -1,0 +1,12 @@
+Evaluation Results for convnext_base
+==================================================
+
+Accuracy: 0.9650
+Precision: 0.9846
+Recall: 0.9143
+F1-Score: 0.9481
+AUROC: 0.9855
+
+Confusion Matrix:
+[[129   1]
+ [  6  64]]

@@ -1,0 +1,12 @@
+Evaluation Results for densenet201
+==================================================
+
+Accuracy: 0.9550
+Precision: 0.9692
+Recall: 0.9000
+F1-Score: 0.9333
+AUROC: 0.9901
+
+Confusion Matrix:
+[[128   2]
+ [  7  63]]

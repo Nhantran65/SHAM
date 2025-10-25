@@ -1,0 +1,25 @@
+# Core dependencies
+torch
+torchvision
+numpy
+pandas
+
+# Image processing
+opencv-python
+albumentations
+Pillow
+
+# Data processing
+scikit-learn
+
+# Model hub and vision models
+timm
+
+# Utilities
+matplotlib
+seaborn
+tqdm
+
+# Development
+jupyter
+ipython

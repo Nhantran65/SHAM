@@ -1,0 +1,27 @@
+
+========================================
+Grad-SHAP Alpha Optimization Results
+========================================
+Alpha | Average IoU Score
+----------------------------------------
+  0.0 | 0.0165 (Pure SHAP)
+  0.1 | 0.0205
+  0.2 | 0.0290
+  0.3 | 0.0398
+  0.4 | 0.0708
+  0.5 | 0.0901
+  0.6 | 0.0826
+  0.7 | 0.0722
+  0.8 | 0.0660
+  0.9 | 0.0629
+  1.0 | 0.0618 (Pure Grad-CAM)
+========================================
+
+Optimal Alpha found: 0.50
+Best Average IoU Score: 0.0901
+Total Images Evaluated: 70
+
+Interpretation:
+- Alpha = 0.0: Pure SHAP method
+- Alpha = 1.0: Pure Grad-CAM method
+- Alpha = 0.50: Optimal mix

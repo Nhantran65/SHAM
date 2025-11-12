@@ -28,7 +28,7 @@ from data_loader import StrokeCTDataset
 
 def load_model_and_data(args):
     """Load the model and create data loaders for training and testing."""
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device('cuda:1' if torch.cuda.is_available() else 'cpu')
     print(f"[INFO] Using device: {device}")
     
     print(f"[INFO] Loading model: {args.model_name}")
@@ -400,15 +400,24 @@ def main():
                 heatmap_gc_norm = np.zeros_like(heatmap_gc)
             
             # Use absolute SHAP values to preserve magnitude information
-            shap_magnitude = np.abs(heatmap_s)
+            # shap_magnitude = np.abs(heatmap_s)
             
-            # Apply symmetric normalization (same strategy as Grad-CAM for fair comparison)
-            shap_min = shap_magnitude.min()
-            shap_max = shap_magnitude.max()
-            if shap_max - shap_min > 1e-6:
-                heatmap_s_norm = (shap_magnitude - shap_min) / (shap_max - shap_min)
+            # # Apply symmetric normalization (same strategy as Grad-CAM for fair comparison)
+            # shap_min = shap_magnitude.min()
+            # shap_max = shap_magnitude.max()
+            # if shap_max - shap_min > 1e-6:
+            #     heatmap_s_norm = (shap_magnitude - shap_min) / (shap_max - shap_min)
+            # else:
+            #     heatmap_s_norm = np.zeros_like(shap_magnitude)
+
+            # Use positive SHAP values only (clip negative to 0)
+            shap_positive = np.maximum(heatmap_s, 0)
+            s_min = shap_positive.min()
+            s_max = shap_positive.max()
+            if s_max - s_min > 1e-6:
+                heatmap_s_norm = (shap_positive - s_min) / (s_max - s_min)
             else:
-                heatmap_s_norm = np.zeros_like(shap_magnitude)
+                heatmap_s_norm = np.zeros_like(shap_positive)
             
             # Combine with optimal alpha
             alpha = 0.5

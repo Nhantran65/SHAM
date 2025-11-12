@@ -1,0 +1,30 @@
+
+================================================================================
+Grad-SHAP Insertion and Deletion AUC Evaluation Results
+================================================================================
+
+Model: convnext_base
+Evaluated Label: Stroke
+Number of Images Evaluated: 70
+AUC Steps: 100
+Baseline: black
+
+================================================================================
+INSERTION AUC (Higher is Better)
+================================================================================
+Metric Value: 0.8861 ± 0.1619
+
+Interpretation: Đo lường mức độ tăng xác suất của mô hình khi các 
+pixel quan trọng nhất được thêm dần vào ảnh cơ sở. Điểm cao cho 
+thấy giải thích xác định đúng các pixel quan trọng.
+
+================================================================================
+DELETION AUC (Lower is Better)
+================================================================================
+Metric Value: 0.3247 ± 0.3542
+
+Interpretation: Đo lường mức độ giảm xác suất của mô hình khi các
+pixel quan trọng nhất bị xóa dần khỏi ảnh gốc. Điểm thấp cho 
+thấy giải thích xác định đúng các pixel quan trọng.
+
+================================================================================

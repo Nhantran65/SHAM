@@ -1,0 +1,22 @@
+
+================================================================================
+XAI Spatial Pointing Game (S-PT) Evaluation Results
+================================================================================
+
+Model: convnext_base
+Number of Images Evaluated: 64
+Tolerance Radius: 20 pixels
+
+================================================================================
+POINTING GAME HIT RATE (Higher is Better)
+================================================================================
+Metric Value: Mean ± Std. Dev.
+
+- Grad-CAM:   0.6406 ± 0.4798
+- SHAP:       0.5312 ± 0.4990
+- Grad-SHAP:  0.6562 ± 0.4750
+
+Interpretation: Tỷ lệ phần trăm (%) mà điểm quan trọng nhất
+(pixel có giá trị cao nhất) trong heatmap nằm trong hoặc
+chạm vào (với bán kính dung sai) vùng đột quỵ thực tế.
+================================================================================

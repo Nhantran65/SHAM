@@ -1,0 +1,2 @@
+,insertion_auc_mean,insertion_auc_std,deletion_auc_mean,deletion_auc_std
+Grad-SHAP,0.9166423572202352,0.06323047275389196,0.6559930396742699,0.20414742371394043

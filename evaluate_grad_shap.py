@@ -108,7 +108,8 @@ def calculate_grad_cam(model, image_tensor: torch.Tensor, class_idx: int, device
     model.eval()
     
     try:
-        target_layer = model.stages[-1].blocks[-1]
+        # target_layer = model.stages[-1].blocks[-1]
+        target_layer = model.stages[3].blocks[-1].conv_dw
         cam = GradCAM(model=model, target_layers=[target_layer])
         targets = [ClassifierOutputTarget(class_idx)]
         

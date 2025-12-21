@@ -10,12 +10,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 class AugmentationProcessor:
     """
-    Processes and balances the Brain Stroke CT dataset by:
-    1. Splitting 20% of raw data into val/ (original images, no augmentation)
-    2. Augmenting remaining 80% in train/ to balance classes
+    Processes the Brain Stroke CT dataset by:
+    1. Splitting 20% of raw data into val/ (original images, converted to RGB)
+    2. Augmenting ALL images in train/ equally (fixed factor) to avoid shortcut learning.
+    3. Ensuring all images are saved as 3-channel RGB.
+    4. Using BORDER_REPLICATE for augmentations.
     """
     
-    def __init__(self, base_path: str, output_path: str, workers: int = 2, val_split: float = 0.2):
+    def __init__(self, base_path: str, output_path: str, workers: int = 8, val_split: float = 0.2, aug_factor: int = 2):
         """
         Initialize the AugmentationProcessor.
         
@@ -24,11 +26,13 @@ class AugmentationProcessor:
             output_path: Path to save the new dataset
             workers: Number of worker threads
             val_split: Fraction of data to split into validation (default 0.2 = 20%)
+            aug_factor: Number of augmented images to generate per original training image
         """
         self.base_path = Path(base_path)
         self.output_path = Path(output_path)
         self.max_workers = workers
         self.val_split = val_split
+        self.aug_factor = aug_factor
         self.class_dirs = ['Normal', 'Bleeding', 'Ischemia']
         self.augmentation_pipeline = None
         self._define_augmentations()
@@ -36,40 +40,28 @@ class AugmentationProcessor:
     def _define_augmentations(self) -> None:
         """
         Define the augmentation pipeline using albumentations.
-        
-        The pipeline includes:
-        1. HorizontalFlip(p=0.5)
-        2. Rotate(limit=15, p=0.75, border_mode=cv2.BORDER_CONSTANT)
-        3. ShiftScaleRotate(shift_limit=0.1, scale_limit=0.1, rotate_limit=0, p=0.75)
-        4. RandomScale (90% - 110%)
+        Uses BORDER_REPLICATE to avoid artificial black corners/shortcuts.
         """
         self.augmentation_pipeline = A.Compose([
             A.HorizontalFlip(p=0.5),
-            A.Rotate(limit=15, p=0.75, border_mode=cv2.BORDER_CONSTANT, value=0),
+            A.Rotate(limit=15, p=0.75, border_mode=cv2.BORDER_REPLICATE),
             A.ShiftScaleRotate(
                 shift_limit=0.1,
                 scale_limit=0.1,
                 rotate_limit=0,
                 p=0.75,
-                border_mode=cv2.BORDER_CONSTANT,
-                value=0
+                border_mode=cv2.BORDER_REPLICATE
             ),
-            A.RandomScale(scale_limit=0.1, p=0.75),  # 90% - 110% scaling
-        ], bbox_params=None)
+            A.RandomBrightnessContrast(brightness_limit=0.1, contrast_limit=0.1, p=0.5),
+            A.RandomScale(scale_limit=0.1, p=0.75),
+        ])
     
     def run(self) -> None:
         """
-        Main pipeline to balance the dataset.
-        
-        Steps:
-        1. Scan source directories and count images per class
-        2. Create output directory structure
-        3. Split 20% of each class into val/ (original images)
-        4. Augment remaining 80% in train/ to reach balanced count
-        5. Print summary report
+        Main pipeline to process the dataset.
         """
         print("=" * 80)
-        print("STROKE CT DATASET BALANCING PIPELINE")
+        print("REFACTORED STROKE CT DATASET PROCESSING PIPELINE")
         print("=" * 80)
         
         # Step 1: Count images in each class
@@ -79,58 +71,34 @@ class AugmentationProcessor:
             print(f"  {class_name}: {count} images")
         
         # Step 2: Create output directory structure
+        if self.output_path.exists():
+            print(f"\n[INFO] Removing existing processed data at {self.output_path}")
+            shutil.rmtree(self.output_path)
+            
         self._create_output_structure()
-        print(f"\n[STEP 2] Output Directory Structure Created:")
-        print(f"  Train: {self.output_path / 'train'}")
-        print(f"  Val:   {self.output_path / 'val'}")
-        for class_name in self.class_dirs:
-            print(f"    - {class_name}/")
+        print(f"\n[STEP 2] Output Directory Structure Created at {self.output_path}")
         
         # Step 3: Split each class into train (80%) and val (20%)
         print(f"\n[STEP 3] Splitting Data: {int((1-self.val_split)*100)}% Train / {int(self.val_split*100)}% Val")
-        train_counts = self._split_train_val(class_counts)
+        self._split_and_save_val()
         
-        for class_name in self.class_dirs:
-            val_count = int(class_counts[class_name] * self.val_split)
-            train_raw_count = class_counts[class_name] - val_count
-            print(f"  {class_name}:")
-            print(f"    Val:       {val_count} images (original, no augmentation)")
-            print(f"    Train Raw: {train_raw_count} images (before augmentation)")
-        
-        # Step 4: Determine target count for balanced training set
-        max_train_count = max(train_counts.values())
-        print(f"\n[STEP 4] Augmentation Target Count: {max_train_count} images per class")
-        
-        # Step 5: Augment training data to reach balanced count
-        print(f"\n[STEP 5] Augmenting Training Classes with Parallel Processing:")
-        
+        # Step 4: Process and Augment Training Data (Uniformly for all classes)
+        print(f"\n[STEP 4] Processing and Augmenting Training Data (aug_factor={self.aug_factor} for ALL classes):")
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            futures = {
-                executor.submit(self._augment_training_class, class_name, max_train_count): class_name
-                for class_name in ['Bleeding', 'Ischemia']
-            }
-            
+            futures = [
+                executor.submit(self._process_training_class, class_name)
+                for class_name in self.class_dirs
+            ]
             for future in futures:
-                class_name = futures[future]
-                future.result()  # Wait for completion and handle exceptions
-                final_count = len(list((self.output_path / 'train' / class_name).glob('*.png')))
-                print(f"  ✓ {class_name} (train): {final_count} images")
+                future.result()
         
-        # Also augment Normal if needed
-        normal_final = len(list((self.output_path / 'train' / 'Normal').glob('*.png')))
-        if normal_final < max_train_count:
-            self._augment_training_class('Normal', max_train_count)
-            normal_final = len(list((self.output_path / 'train' / 'Normal').glob('*.png')))
-        print(f"  ✓ Normal (train): {normal_final} images")
-        
-        # Step 6: Print final summary
+        # Step 5: Print final summary
         self._print_summary()
         print("\n" + "=" * 80)
-        print("DATASET BALANCING COMPLETE")
+        print("DATASET PROCESSING COMPLETE")
         print("=" * 80)
     
     def _count_images(self) -> Dict[str, int]:
-        """Count the number of images in each class directory."""
         counts = {}
         for class_name in self.class_dirs:
             class_path = self.base_path / class_name / 'PNG'
@@ -139,139 +107,88 @@ class AugmentationProcessor:
         return counts
     
     def _create_output_structure(self) -> None:
-        """Create the output directory structure (train/ and val/)."""
         for split in ['train', 'val']:
-            split_path = self.output_path / split
             for class_name in self.class_dirs:
-                class_dir = split_path / class_name
-                class_dir.mkdir(parents=True, exist_ok=True)
+                (self.output_path / split / class_name).mkdir(parents=True, exist_ok=True)
     
-    def _split_train_val(self, class_counts: Dict[str, int]) -> Dict[str, int]:
-        """
-        Split each class into train (80%) and val (20%).
-        Val gets original images only, train gets originals for augmentation.
-        
-        Returns:
-            Dictionary with training data counts for each class
-        """
-        train_counts = {}
-        
+    def _split_and_save_val(self) -> None:
+        """Split 20% to val, ensure RGB and save."""
         for class_name in self.class_dirs:
-            total_count = class_counts[class_name]
-            val_count = int(total_count * self.val_split)
-            train_count = total_count - val_count
-            
             source_dir = self.base_path / class_name / 'PNG'
             val_dir = self.output_path / 'val' / class_name
-            train_dir = self.output_path / 'train' / class_name
             
-            # Get all images and shuffle
-            all_images = list(source_dir.glob('*.png'))
+            all_images = sorted(list(source_dir.glob('*.png')))
+            random.seed(42)
             random.shuffle(all_images)
             
-            # Split: first 20% to val, rest to train
+            val_count = int(len(all_images) * self.val_split)
             val_images = all_images[:val_count]
-            train_images = all_images[val_count:]
             
-            # Copy val images (original, no augmentation)
-            for image_file in val_images:
-                dest_file = val_dir / image_file.name
-                if not dest_file.exists():
-                    shutil.copy2(image_file, dest_file)
+            for img_path in val_images:
+                img = cv2.imread(str(img_path))
+                if img is None: continue
+                # Ensure 3-channel RGB
+                if len(img.shape) == 2:
+                    img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
+                else:
+                    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
             
-            # Copy train images (will be augmented)
-            for image_file in train_images:
-                dest_file = train_dir / image_file.name
-                if not dest_file.exists():
-                    shutil.copy2(image_file, dest_file)
+                # Save as BGR for cv2.imwrite
+                cv2.imwrite(str(val_dir / img_path.name), cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
             
-            train_counts[class_name] = train_count
-            
-        return train_counts
-    
-    def _augment_training_class(self, class_name: str, target_count: int) -> None:
+    def _process_training_class(self, class_name: str) -> None:
         """
-        Augment training data for a class to reach target count.
-        
-        Args:
-            class_name: Name of the class ('Normal', 'Bleeding', or 'Ischemia')
-            target_count: Target number of images for this class
+        Process training images: save original as RGB and generate uniform augmentations.
         """
+        source_dir = self.base_path / class_name / 'PNG'
         train_dir = self.output_path / 'train' / class_name
         
-        # Get all original images in train directory
-        original_images = list(train_dir.glob('*.png'))
-        current_count = len(original_images)
+        all_images = sorted(list(source_dir.glob('*.png')))
+        random.seed(42)
+        random.shuffle(all_images)
         
-        # Only augment if we need more images
-        if current_count >= target_count:
-            return
+        val_count = int(len(all_images) * self.val_split)
+        train_images = all_images[val_count:]
         
-        aug_counter = 1
+        print(f"  Processing {class_name}: {len(train_images)} original images...")
         
-        while current_count < target_count:
-            # Select random original image
-            random_image_path = random.choice(original_images)
+        for img_path in train_images:
+            img = cv2.imread(str(img_path))
+            if img is None: continue
             
-            # Load image
-            image = cv2.imread(str(random_image_path), cv2.IMREAD_GRAYSCALE)
-            if image is None:
-                continue
+            # Ensure 3-channel RGB
+            if len(img.shape) == 2:
+                img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
+            else:
+                img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
             
-            # Apply augmentation
-            try:
-                augmented = self.augmentation_pipeline(image=image)
-                augmented_image = augmented['image']
-            except Exception as e:
-                print(f"    Warning: Augmentation failed for {random_image_path.name}: {str(e)}")
-                continue
+            # 1. Save original as RGB
+            cv2.imwrite(str(train_dir / img_path.name), cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
             
-            # Save augmented image with unique filename
-            aug_filename = f"aug_{aug_counter:06d}.png"
-            aug_filepath = train_dir / aug_filename
-            cv2.imwrite(str(aug_filepath), augmented_image)
-            
-            aug_counter += 1
-            current_count = len(list(train_dir.glob('*.png')))
+            # 2. Generate augmented versions (UNIFORM for all classes)
+            for i in range(self.aug_factor):
+                augmented = self.augmentation_pipeline(image=img)['image']
+                aug_name = f"{img_path.stem}_aug_{i}.png"
+                cv2.imwrite(str(train_dir / aug_name), cv2.cvtColor(augmented, cv2.COLOR_RGB2BGR))
     
     def _print_summary(self) -> None:
-        """Print a summary report of the processed dataset."""
-        print(f"\n[STEP 6] Final Dataset Summary:")
-        
-        print(f"\n  TRAINING SET (80% of original, augmented to balance):")
-        train_path = self.output_path / 'train'
-        train_total = 0
+        print(f"\n[STEP 5] Final Dataset Summary:")
+        for split in ['train', 'val']:
+            print(f"\n  {split.upper()} SET:")
+            total = 0
         for class_name in self.class_dirs:
-            class_dir = train_path / class_name
-            image_count = len(list(class_dir.glob('*.png')))
-            train_total += image_count
-            print(f"    {class_name}: {image_count} images")
-        
-        print(f"\n  VALIDATION SET (20% of original, no augmentation):")
-        val_path = self.output_path / 'val'
-        val_total = 0
-        for class_name in self.class_dirs:
-            class_dir = val_path / class_name
-            image_count = len(list(class_dir.glob('*.png')))
-            val_total += image_count
-            print(f"    {class_name}: {image_count} images")
-        
-        print(f"\n  {'─' * 40}")
-        print(f"  Total Train Images: {train_total}")
-        print(f"  Total Val Images:   {val_total}")
-        print(f"  Total All Images:   {train_total + val_total}")
-        
-        train_balanced = len(set(len(list((train_path / c).glob('*.png'))) for c in self.class_dirs)) == 1
-        print(f"  Train Classes Balanced: {'Yes' if train_balanced else 'No'}")
-
+            count = len(list((self.output_path / split / class_name).glob('*.png')))
+            total += count
+            print(f"    {class_name}: {count} images")
+        print(f"    Total: {total}")
 
 def main():
-    base_path = '/root/kiet/first_paper/dataset/Brain_Stroke_CT_Dataset'
-    output_path = '/root/kiet/first_paper/processed_data'
+    base_path = '/root/kiet/fun/dataset/Brain_Stroke_CT_Dataset'
+    output_path = '/root/kiet/fun/preprocessed_dataset' # New output directory
     
-    processor = AugmentationProcessor(base_path, output_path, workers=20, val_split=0.2)
+    # workers=16 for speed, aug_factor=2 (every image in train becomes 1 original + 2 augmented = 3 total)
+    processor = AugmentationProcessor(base_path, output_path, workers=16, val_split=0.2, aug_factor=2)
     processor.run()
-
 
 if __name__ == '__main__':
     main()

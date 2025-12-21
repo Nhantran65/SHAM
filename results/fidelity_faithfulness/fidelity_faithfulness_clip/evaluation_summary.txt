@@ -35,3 +35,6 @@ model's class prediction. Higher values indicate the explanation correctly
 identifies the most important pixels for the decision.
 
 ================================================================================
+
+coi thử cho riêng thằng SHAP, Grad-CAM riêng để so sánh kết quả của từng thằng 
+với Grad-SHAP

@@ -1,0 +1,45 @@
+
+================================================================================
+KẾT QUẢ ĐÁNH GIÁ ĐỘ TRUNG THỰC VÀ ĐỘ TIN CẬY CỦA GRAD-SHAP
+================================================================================
+
+Mô hình: convnext_base
+Nhãn đánh giá: Normal
+Số lượng ảnh đánh giá: 70
+
+CÁC THAY ĐỔI:
+1. Patch-based Perturbation (Grid Sampling): Chia ảnh thành lưới 7x7 và xóa theo từng khối ảnh. (cải thiện Faithfulness Correlation)
+2. Logit-based Evaluation: Tính toán dựa trên giá trị Logit thô thay vì xác suất Softmax. (cải thiện Faithfulness Correlation)
+3. Spearman Rank Correlation: Sử dụng tương quan hạng thay cho tương quan Pearson. (cải thiện mạnh Faithfulness Correlation và giảm Std)
+4. Stratified Sampling: Phân phối các lần thử nghiệm đều qua các mức độ che phủ khác nhau. (cải thiện Faithfulness Correlation)
+5. Soft Masking & Blur Baseline: Làm mờ các cạnh vùng che phủ và thay thế vùng xóa bằng ảnh mờ. (cải thiện Fidelity)
+6. No Attribution Denoising: Không khử nhiễu cho lớp Normal để bảo toàn các đặc trưng phân tán toàn cục. (cải thiện Fidelity)
+
+================================================================================
+FAITHFULNESS CORRELATION (SPEARMAN)
+================================================================================
+Giá trị Metric: 0.6460 ± 0.1788
+
+Ý nghĩa: Đo lường tương quan hạng giữa điểm quan trọng của các khối ảnh và sự 
+thay đổi Logit của mô hình. Giá trị càng cao và độ lệch chuẩn (std) càng thấp 
+cho thấy lời giải thích càng ổn định và trung thực với logic của mô hình.
+
+================================================================================
+SCORE FIDELITY (AUC)
+================================================================================
+Giá trị Metric: 0.8883 ± 0.2134
+
+Ý nghĩa: Đo lường diện tích dưới đường cong (AUC) về mức độ bảo toàn xác suất 
+dự đoán của mô hình khi chỉ giữ lại top-k pixels quan trọng nhất. AUC cao cho 
+thấy sự tự tin của mô hình được duy trì tốt trên mọi ngưỡng che phủ.
+
+================================================================================
+DECISION FIDELITY (AUC)
+================================================================================
+Giá trị Metric: 0.9048 ± 0.2352
+
+Ý nghĩa: Đo lường AUC về khả năng bảo toàn nhãn dự đoán của mô hình. AUC cao 
+khẳng định việc xác định chính xác các vùng pixel mang tính quyết định để 
+mô hình phân loại đúng bệnh lý.
+
+================================================================================

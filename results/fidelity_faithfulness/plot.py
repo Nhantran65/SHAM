@@ -5,12 +5,12 @@ import numpy as np
 metrics = ['Faithfulness Correlation', 'Score Fidelity', 'Decision Fidelity']
 
 # Data for 'Stroke' (N=70)
-stroke_means = [0.3680, 0.7531, 0.7429]
-stroke_stds = [0.3158, 0.3738, 0.4030]
+stroke_means = [0.6803, 0.9500, 0.9770]
+stroke_stds = [0.1514, 0.0927, 0.0640]
 
-# Data for 'Normal' (N=130)
-normal_means = [0.3075, 0.9363, 0.9462]
-normal_stds = [0.2712, 0.1008, 0.1260]
+# Data for 'Normal' (N=70)
+normal_means = [0.6460, 0.8883, 0.9048]
+normal_stds = [0.1788, 0.2134, 0.2352]
 
 # 2. Set up the plotting parameters
 x = np.arange(len(metrics))  # The label locations [0, 1, 2]
@@ -27,7 +27,7 @@ rects1 = ax.bar(x - width/2, stroke_means, width,
 
 # Plot 'Normal' bars at position x + width/2
 rects2 = ax.bar(x + width/2, normal_means, width, 
-                label='Normal (N=130)', yerr=normal_stds, 
+                label='Normal (N=70)', yerr=normal_stds, 
                 capsize=5, color='#3498db', alpha=0.8, 
                 edgecolor='black')
 

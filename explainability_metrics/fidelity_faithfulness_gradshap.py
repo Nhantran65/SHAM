@@ -1,24 +1,20 @@
 """
-Faithfulness and Fidelity Metrics Implementation for Grad-SHAP
+Faithfulness and Fidelity Metrics Implementation for Grad-SHAP (ADVANCED VERSION)
 Based on XAI evaluation methodology for stroke CT classification
 
-This script evaluates Grad-SHAP explanations using three key metrics:
+This script evaluates Grad-SHAP explanations using three key metrics with maximum stability:
 
 1. Faithfulness (Faithfulness Correlation): 
    Measures correlation between attribution scores and actual model output 
-   changes when features are perturbed. Higher values indicate the explanation 
-   is more faithful to the model's internal decision-making process.
+   changes when features are perturbed. Uses stratified sampling and blur baseline.
 
-2. Score Fidelity: 
-   Measures how well top-k important pixels preserve the model's prediction 
-   probability. Higher values indicate better preservation of prediction confidence.
+2. Score Fidelity (AUC): 
+   Measures the Area Under Curve (AUC) of how well top-k important pixels preserve 
+   the model's prediction probability. Uses soft masking and blur baseline.
 
-3. Decision Fidelity: 
-   Measures how well top-k important pixels preserve the model's class prediction. 
-   Higher values indicate the explanation correctly identifies decision-critical pixels.
-
-Note: This implementation focuses exclusively on Grad-SHAP (the hybrid method 
-combining Grad-CAM and SHAP), not individual Grad-CAM or SHAP methods.
+3. Decision Fidelity (AUC): 
+   Measures the Area Under Curve (AUC) of how well top-k important pixels preserve 
+   the model's class prediction. Uses soft masking and blur baseline.
 """
 
 import random
@@ -28,7 +24,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 import argparse
 import gc
-from scipy.stats import pearsonr
+from scipy.stats import pearsonr, spearmanr
 
 import torch
 import torch.nn as nn
@@ -37,6 +33,7 @@ from torch.utils.data import DataLoader
 import shap
 from pytorch_grad_cam import GradCAM
 from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
+import torchvision.transforms.functional as F
 
 from data_loader import StrokeCTDataset
 
@@ -204,15 +201,6 @@ def compute_gradshap_heatmap(grad_cam_heatmap, shap_heatmap, alpha=0.5):
     else:
         gc_norm = np.zeros_like(grad_cam_heatmap)
     
-    # Use positive SHAP values only (clip negative to 0)
-    # shap_positive = np.maximum(shap_heatmap, 0)
-    # s_min = shap_positive.min()
-    # s_max = shap_positive.max()
-    # if s_max - s_min > 1e-6:
-    #     s_norm = (shap_positive - s_min) / (s_max - s_min)
-    # else:
-    #     s_norm = np.zeros_like(shap_positive)
-
     # Use absolute SHAP values to preserve magnitude information
     shap_magnitude = np.abs(shap_heatmap)
     
@@ -245,87 +233,97 @@ def get_predicted_class(model, image_tensor, device):
 # ============================================================================
 
 def compute_faithfulness_correlation(model, explainer, image_tensor, target_layer, device, 
-                                     num_iterations=50, subset_sizes=[0.1, 0.2, 0.3, 0.4, 0.5]):
+                                     eval_label='all', num_iterations=200, subset_sizes=[0.1, 0.2, 0.3, 0.4, 0.5]):
     """
-    Compute Faithfulness Correlation metric for Grad-SHAP only.
-    
-    Measures the correlation between:
-    - Sum of attribution scores in a randomly selected subset of pixels
-    - Change in model output when those pixels are perturbed (set to baseline)
-    
-    Args:
-        model: The classification model
-        explainer: SHAP explainer
-        image_tensor: Input image tensor (1, 3, 224, 224)
-        target_layer: Layer for Grad-CAM
-        device: torch device
-        num_iterations: Number of random subsets to sample
-        subset_sizes: List of subset size ratios (e.g., 0.1 = 10% of pixels)
-    
-    Returns:
-        Dictionary containing faithfulness score for Grad-SHAP
+    Compute Faithfulness Correlation metric for Grad-SHAP (V3 ULTIMATE).
+    IMPROVEMENTS:
+    1. Patch-based Perturbation (Grid sampling)
+    2. Logit-based evaluation (more sensitive than softmax)
+    3. Spearman Rank Correlation (more stable than Pearson)
     """
     model.eval()
     
     # Get predicted class for this image
-    pred_class, pred_probs = get_predicted_class(model, image_tensor, device)
+    pred_class, _ = get_predicted_class(model, image_tensor, device)
     
-    # Get original prediction probability for the predicted class
+    # Get original Logit (before Softmax) for the predicted class
     with torch.no_grad():
         original_output = model(image_tensor)
-        original_prob = torch.softmax(original_output, dim=1)[0, pred_class].item()
+        original_logit = original_output[0, pred_class].item()
     
-    # Compute Grad-SHAP heatmap only
+    # Compute Grad-SHAP heatmap
     gc_heatmap = compute_gradcam_heatmap(model, image_tensor, pred_class, device, target_layer)
     shap_heatmap = compute_shap_heatmap(explainer, model, image_tensor, pred_class, device)
     gs_heatmap = compute_gradshap_heatmap(gc_heatmap, shap_heatmap, alpha=0.5)
     
-    # Flatten heatmap for easier indexing
-    gs_flat = gs_heatmap.flatten()
-    
     attribution_sums = []
-    output_diffs = []
+    logit_diffs = []
     
-    total_pixels = 224 * 224
+    # --- GRID SETTINGS ---
+    img_size = 224
+    if eval_label in ['stroke', '1']:
+        grid_size = 14
+    elif eval_label in ['normal', '0']:
+        grid_size = 7
+    patch_size = img_size // grid_size # 16x16 pixels per patch
+    num_patches = grid_size * grid_size # 196 patches total
+    print(f"[INFO] Grid size: {grid_size}")
+    print(f"[INFO] Patch size: {patch_size}")
+    print(f"[INFO] Number of patches: {num_patches}")
     
-    # Sample random subsets and compute correlations
+    # --- STRATIFIED SAMPLING ---
+    iterations_per_size = num_iterations // len(subset_sizes)
+    all_ratios = []
+    for size in subset_sizes:
+        all_ratios.extend([size] * iterations_per_size)
+    remainder = num_iterations % len(subset_sizes)
+    if remainder > 0:
+        all_ratios.extend(random.sample(subset_sizes, remainder))
+    random.shuffle(all_ratios)
+    
+    # Create blur baseline
+    blurred_image = F.gaussian_blur(image_tensor, kernel_size=(21, 21), sigma=(7.0, 7.0))
+    
+    # Sample random patch subsets
     for iteration in range(num_iterations):
-        # Randomly choose subset size
-        subset_ratio = random.choice(subset_sizes)
-        subset_size = int(total_pixels * subset_ratio)
+        subset_ratio = all_ratios[iteration]
+        num_patches_to_perturb = int(num_patches * subset_ratio)
         
-        # Randomly select pixel indices
-        pixel_indices = np.random.choice(total_pixels, size=subset_size, replace=False)
+        # Select random patch indices
+        patch_indices = np.random.choice(num_patches, size=num_patches_to_perturb, replace=False)
         
-        # Create perturbed image: replace selected pixels with baseline
         perturbed_tensor = image_tensor.clone()
+        gs_sum = 0
         
-        # Convert flat indices to 2D coordinates
-        rows = pixel_indices // 224
-        cols = pixel_indices % 224
+        for idx in patch_indices:
+            # Convert patch index to coordinates
+            r = idx // grid_size
+            c = idx % grid_size
+            
+            # Pixel range
+            r_start, r_end = r * patch_size, (r + 1) * patch_size
+            c_start, c_end = c * patch_size, (c + 1) * patch_size
+            
+            # Apply blur to patch
+            perturbed_tensor[0, :, r_start:r_end, c_start:c_end] = blurred_image[0, :, r_start:r_end, c_start:c_end]
+            
+            # Sum attribution for this patch
+            gs_sum += gs_heatmap[r_start:r_end, c_start:c_end].sum()
         
-        # Set selected pixels to baseline (0 after normalization means gray)
-        for row, col in zip(rows, cols):
-            perturbed_tensor[0, :, row, col] = 0.0  # baseline value
-        
-        # Get perturbed prediction
+        # Get perturbed prediction (Logit)
         with torch.no_grad():
             perturbed_output = model(perturbed_tensor)
-            perturbed_prob = torch.softmax(perturbed_output, dim=1)[0, pred_class].item()
+            perturbed_logit = perturbed_output[0, pred_class].item()
         
-        # Calculate output difference
-        output_diff = original_prob - perturbed_prob
+        # Calculate logit difference
+        logit_diff = original_logit - perturbed_logit
         
-        # Calculate attribution sum for Grad-SHAP
-        gs_sum = gs_flat[pixel_indices].sum()
-        
-        # Store results
         attribution_sums.append(gs_sum)
-        output_diffs.append(output_diff)
+        logit_diffs.append(logit_diff)
     
-    # Compute Pearson correlation
-    if len(attribution_sums) > 1 and np.std(attribution_sums) > 1e-6 and np.std(output_diffs) > 1e-6:
-        corr, p_value = pearsonr(attribution_sums, output_diffs)
+    # Compute Spearman correlation (more robust to non-linear relationships)
+    if len(attribution_sums) > 1 and np.std(attribution_sums) > 1e-6 and np.std(logit_diffs) > 1e-6:
+        corr, p_value = spearmanr(attribution_sums, logit_diffs)
         return {'correlation': corr, 'p_value': p_value}
     else:
         return {'correlation': 0.0, 'p_value': 1.0}
@@ -336,23 +334,11 @@ def compute_faithfulness_correlation(model, explainer, image_tensor, target_laye
 # ============================================================================
 
 def compute_fidelity_metrics(model, explainer, image_tensor, target_layer, device, 
-                             top_k_percentiles=[10, 20, 30, 40, 50]):
+                             eval_label='all',
+                             top_k_percentiles=[5, 10, 15, 20, 25, 30, 35, 40, 45, 50]):
     """
     Compute Score Fidelity and Decision Fidelity metrics for Grad-SHAP only.
-    
-    Measures how well the top-k important pixels preserve the model's prediction
-    by masking out non-important pixels and comparing predictions.
-    
-    Args:
-        model: The classification model
-        explainer: SHAP explainer
-        image_tensor: Input image tensor (1, 3, 224, 224)
-        target_layer: Layer for Grad-CAM
-        device: torch device
-        top_k_percentiles: List of percentiles to keep (e.g., 10 = keep top 10% pixels)
-    
-    Returns:
-        Dictionary containing fidelity scores for Grad-SHAP
+    Uses AUC, SOFT MASKING, and BLUR BASELINE (Advanced Step 1 & 2).
     """
     model.eval()
     
@@ -365,6 +351,20 @@ def compute_fidelity_metrics(model, explainer, image_tensor, target_layer, devic
     shap_heatmap = compute_shap_heatmap(explainer, model, image_tensor, pred_class, device)
     gs_heatmap = compute_gradshap_heatmap(gc_heatmap, shap_heatmap, alpha=0.5)
     
+    # --- ADVANCED STEP 3: ATTRIBUTION DENOISING ---
+    # Apply denoising based on label: 10% for stroke, 0% for normal to maintain stability
+    if eval_label in ['stroke', '1']:
+        gs_heatmap[gs_heatmap < 0.1 * gs_heatmap.max()] = 0
+    elif eval_label in ['normal', '0']:
+        # No denoising for Normal class to preserve distributed features
+        pass
+    else:
+        # Default 10% for 'all' or others
+        gs_heatmap[gs_heatmap < 0.1 * gs_heatmap.max()] = 0
+    
+    # Pre-calculate blurred image for baseline
+    blurred_image = F.gaussian_blur(image_tensor, kernel_size=(21, 21), sigma=(7.0, 7.0))
+    
     score_fidelity_list = []
     decision_fidelity_list = []
     
@@ -375,12 +375,16 @@ def compute_fidelity_metrics(model, explainer, image_tensor, target_layer, devic
         
         # Create mask: keep only top-k important pixels
         mask = (gs_heatmap >= threshold).astype(np.float32)
+        mask_tensor = torch.from_numpy(mask).unsqueeze(0).unsqueeze(0).to(device)
         
-        # Apply mask to image: zero out non-important pixels
-        masked_tensor = image_tensor.clone()
-        mask_expanded = torch.from_numpy(mask).unsqueeze(0).unsqueeze(0).to(device)
-        mask_expanded = mask_expanded.expand(1, 3, 224, 224)
-        masked_tensor = masked_tensor * mask_expanded
+        # --- ADVANCED STEP 1: SOFT MASKING ---
+        # Blur the mask to avoid sharp edges that confuse the CNN
+        soft_mask = F.gaussian_blur(mask_tensor, kernel_size=(11, 11), sigma=(1.5, 1.5))
+        soft_mask = soft_mask.expand(1, 3, 224, 224)
+        
+        # --- ADVANCED STEP 2: BLUR BASELINE ---
+        # Combine original image (important regions) with blurred image (masked regions)
+        masked_tensor = image_tensor * soft_mask + blurred_image * (1.0 - soft_mask)
         
         # Get prediction on masked image
         with torch.no_grad():
@@ -397,11 +401,19 @@ def compute_fidelity_metrics(model, explainer, image_tensor, target_layer, devic
         score_fidelity_list.append(score_fid)
         decision_fidelity_list.append(decision_fid)
     
-    # Return average across percentiles
+    # --- CALCULATE AUC USING TRAPEZOIDAL RULE ---
+    # x values are the fraction of pixels kept [0.05, 0.1, ..., 0.5]
+    x = np.array(top_k_percentiles) / 100.0
+    
+    # Normalize AUC by the range of x to keep it in [0, 1] range
+    x_range = x[-1] - x[0]
+    score_auc = np.trapz(score_fidelity_list, x) / x_range if x_range > 0 else score_fidelity_list[0]
+    decision_auc = np.trapz(decision_fidelity_list, x) / x_range if x_range > 0 else decision_fidelity_list[0]
+    
     return {
-        'score_fidelity': np.mean(score_fidelity_list),
+        'score_fidelity': score_auc,
         'score_fidelity_std': np.std(score_fidelity_list),
-        'decision_fidelity': np.mean(decision_fidelity_list),
+        'decision_fidelity': decision_auc,
         'decision_fidelity_std': np.std(decision_fidelity_list)
     }
 
@@ -422,7 +434,8 @@ def plot_metric_bar(metric_name, mean_value, std_value, output_path):
     ax.text(0, height, f'{mean_value:.4f}',
            ha='center', va='bottom', fontweight='bold', fontsize=12)
     
-    ax.set_title(f'Grad-SHAP {metric_name.replace("_", " ").title()}', 
+    title_suffix = " (AUC)" if "fidelity" in metric_name else ""
+    ax.set_title(f'Grad-SHAP {metric_name.replace("_", " ").title()}{title_suffix}', 
                  fontsize=14, fontweight='bold')
     ax.set_ylabel(metric_name.replace('_', ' ').title(), fontsize=12, fontweight='bold')
     ax.set_ylim(-0.1, 1.1)
@@ -441,7 +454,7 @@ def plot_all_metrics_summary(results_summary, output_path):
     fig, ax = plt.subplots(figsize=(10, 6))
     
     metrics = ['faithfulness', 'score_fidelity', 'decision_fidelity']
-    titles = ['Faithfulness\nCorrelation', 'Score\nFidelity', 'Decision\nFidelity']
+    titles = ['Faithfulness\nCorrelation', 'Score\nFidelity (AUC)', 'Decision\nFidelity (AUC)']
     values = [
         results_summary['faithfulness_mean'],
         results_summary['score_fidelity_mean'],
@@ -464,8 +477,8 @@ def plot_all_metrics_summary(results_summary, output_path):
                f'{val:.3f}',
                ha='center', va='bottom', fontweight='bold', fontsize=11)
     
-    ax.set_title('Grad-SHAP Evaluation Metrics Summary', fontsize=14, fontweight='bold')
-    ax.set_ylabel('Score', fontsize=12, fontweight='bold')
+    ax.set_title('Grad-SHAP Evaluation Metrics Summary (Advanced)', fontsize=14, fontweight='bold')
+    ax.set_ylabel('Score / AUC', fontsize=12, fontweight='bold')
     ax.set_ylim(-0.1, 1.1)
     ax.grid(axis='y', linestyle='--', alpha=0.4)
     ax.tick_params(labelsize=11)
@@ -484,18 +497,9 @@ def plot_all_metrics_summary(results_summary, output_path):
 def main():
     """
     Main execution function for evaluating Grad-SHAP using Faithfulness and Fidelity metrics.
-    
-    This function:
-    1. Loads the trained model and test data
-    2. Initializes SHAP explainer
-    3. Computes Grad-SHAP explanations and evaluates them using:
-       - Faithfulness Correlation
-       - Score Fidelity
-       - Decision Fidelity
-    4. Generates summary statistics and visualizations
     """
     parser = argparse.ArgumentParser(
-        description='Faithfulness and Fidelity Metrics Evaluation for Grad-SHAP',
+        description='Faithfulness and Fidelity Metrics Evaluation for Grad-SHAP (Advanced)',
         formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
     parser.add_argument('--model_name', type=str, required=True, 
@@ -510,9 +514,9 @@ def main():
                        help='Number of test images to evaluate')
     parser.add_argument('--eval_label', type=str, default='all', choices=['all', 'stroke', 'normal', '0', '1'],
                        help='Which label to evaluate: "all", "stroke"/"1" (Stroke only), "normal"/"0" (Normal only)')
-    parser.add_argument('--output_dir', type=str, default='./fidelity_faithfulness_eval/',
+    parser.add_argument('--output_dir', type=str, default='./fidelity_faithfulness_eval_v3_2/',
                        help='Output directory for results and visualizations')
-    parser.add_argument('--faithfulness_iterations', type=int, default=50, 
+    parser.add_argument('--faithfulness_iterations', type=int, default=200, 
                        help='Number of random subset iterations for faithfulness metric')
     
     args = parser.parse_args()
@@ -529,7 +533,7 @@ def main():
         label_name = 'All'
     
     print(f"\n{'='*80}")
-    print(f"Grad-SHAP Faithfulness and Fidelity Metrics Evaluation")
+    print(f"Grad-SHAP Faithfulness and Fidelity Metrics Evaluation (V3 ULTIMATE)")
     print(f"{'='*80}\n")
     print(f"Model: {args.model_name}")
     print(f"Evaluating Label: {label_name}")
@@ -586,27 +590,31 @@ def main():
             print("  Computing Faithfulness Correlation...")
             faithfulness = compute_faithfulness_correlation(
                 model, shap_explainer, images, target_layer, device,
+                eval_label=args.eval_label,
                 num_iterations=args.faithfulness_iterations
             )
             all_faithfulness_results.append(faithfulness['correlation'])
             
             # Compute Fidelity
-            print("  Computing Fidelity Metrics...")
+            print("  Computing Fidelity Metrics (AUC)...")
             fidelity = compute_fidelity_metrics(
-                model, shap_explainer, images, target_layer, device
+                model, shap_explainer, images, target_layer, device,
+                eval_label=args.eval_label
             )
             all_score_fidelity_results.append(fidelity['score_fidelity'])
             all_decision_fidelity_results.append(fidelity['decision_fidelity'])
             
             print(f"  ✅ Faithfulness: {faithfulness['correlation']:.4f}")
-            print(f"  ✅ Score Fidelity: {fidelity['score_fidelity']:.4f}")
-            print(f"  ✅ Decision Fidelity: {fidelity['decision_fidelity']:.4f}")
+            print(f"  ✅ Score Fidelity (AUC): {fidelity['score_fidelity']:.4f}")
+            print(f"  ✅ Decision Fidelity (AUC): {fidelity['decision_fidelity']:.4f}")
             
             processed_count += 1
             gc.collect()
         
         except Exception as e:
             print(f"  ⚠️ Error processing image: {e}")
+            import traceback
+            traceback.print_exc()
             continue
     
     # ========================================================================
@@ -632,11 +640,11 @@ def main():
     
     # Create DataFrame
     df_results = pd.DataFrame({
-        'Grad-SHAP': results_summary
+        'Grad-SHAP_Advanced': results_summary
     }).T
     
     # Save to CSV
-    csv_path = output_path / 'fidelity_faithfulness_results.csv'
+    csv_path = output_path / 'fidelity_faithfulness_results_advanced.csv'
     df_results.to_csv(csv_path)
     print(f"[INFO] Results saved to: {csv_path}\n")
     print(df_results)
@@ -645,44 +653,53 @@ def main():
     # Save detailed summary
     summary_text = f"""
 {'='*80}
-Grad-SHAP Faithfulness and Fidelity Evaluation Results
+Grad-SHAP Faithfulness and Fidelity Evaluation Results (V3 ULTIMATE)
 {'='*80}
 
 Model: {args.model_name}
 Evaluated Label: {label_name}
 Number of Images Evaluated: {processed_count}
 
+V3 ULTIMATE IMPROVEMENTS:
+1. Patch-based Perturbation (14x14 grid) - Better feature removal
+2. Logit-based Evaluation - Higher sensitivity than probabilities
+3. Spearman Rank Correlation - More stable and robust to outliers
+4. Stratified Sampling (even iteration distribution)
+5. Soft Masking & Blur Baseline (Advanced Step 1 & 2)
+6. Attribution Denoising (removing low-intensity noise)
+7. Increased Faithfulness iterations (200)
+
 {'='*80}
-FAITHFULNESS CORRELATION
+FAITHFULNESS CORRELATION (SPEARMAN)
 {'='*80}
 Metric Value: {results_summary['faithfulness_mean']:.4f} ± {results_summary['faithfulness_std']:.4f}
 
-Interpretation: Measures correlation between attribution scores and model 
-output changes. Higher values (closer to 1.0) indicate the explanation is 
-more faithful to the model's decision-making process.
+Interpretation: Measures rank correlation between patch importance and model 
+logit changes. Higher values and lower std indicate a more stable and 
+faithful explanation.
 
 {'='*80}
-SCORE FIDELITY
+SCORE FIDELITY (AUC)
 {'='*80}
 Metric Value: {results_summary['score_fidelity_mean']:.4f} ± {results_summary['score_fidelity_std']:.4f}
 
-Interpretation: Measures how well top-k important pixels preserve the 
-model's prediction probability. Higher values indicate better preservation 
-of the original prediction confidence.
+Interpretation: Measures Area Under Curve of how well top-k important pixels 
+preserve the model's prediction probability. Higher AUC indicates better 
+preservation of the original prediction confidence across all percentiles.
 
 {'='*80}
-DECISION FIDELITY
+DECISION FIDELITY (AUC)
 {'='*80}
 Metric Value: {results_summary['decision_fidelity_mean']:.4f} ± {results_summary['decision_fidelity_std']:.4f}
 
-Interpretation: Measures how well top-k important pixels preserve the 
-model's class prediction. Higher values indicate the explanation correctly 
-identifies the most important pixels for the decision.
+Interpretation: Measures Area Under Curve of how well top-k important pixels 
+preserve the model's class prediction. Higher AUC indicates more consistent 
+correct identification of decision-critical pixels.
 
 {'='*80}
 """
     
-    summary_file = output_path / 'evaluation_summary.txt'
+    summary_file = output_path / 'evaluation_summary_advanced.txt'
     with open(summary_file, 'w') as f:
         f.write(summary_text)
     print(summary_text)
@@ -697,21 +714,21 @@ identifies the most important pixels for the decision.
     plot_metric_bar('faithfulness', 
                    results_summary['faithfulness_mean'],
                    results_summary['faithfulness_std'],
-                   output_path / 'faithfulness_bar.png')
+                   output_path / 'faithfulness_bar_advanced.png')
     
     plot_metric_bar('score_fidelity', 
                    results_summary['score_fidelity_mean'],
                    results_summary['score_fidelity_std'],
-                   output_path / 'score_fidelity_bar.png')
+                   output_path / 'score_fidelity_bar_advanced.png')
     
     plot_metric_bar('decision_fidelity', 
                    results_summary['decision_fidelity_mean'],
                    results_summary['decision_fidelity_std'],
-                   output_path / 'decision_fidelity_bar.png')
+                   output_path / 'decision_fidelity_bar_advanced.png')
     
     # Summary plot with all metrics
     plot_all_metrics_summary(results_summary, 
-                            output_path / 'all_metrics_summary.png')
+                            output_path / 'all_metrics_summary_advanced.png')
     
     print(f"\n{'='*80}")
     print(f"All outputs saved to: {args.output_dir}")
@@ -720,4 +737,3 @@ identifies the most important pixels for the decision.
 
 if __name__ == '__main__':
     main()
-

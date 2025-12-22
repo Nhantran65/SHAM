@@ -1,61 +1,81 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+import os
+from pathlib import Path
 
-# 1. Define your results data
-# This is the data you provided from the 4 test runs
-data = {
-    'Tolerance Radius': [1, 5, 10, 20],
-    'Grad-CAM': [0.1875, 0.2656, 0.4219, 0.6406],
-    'SHAP': [0.3281, 0.3594, 0.3906, 0.5312],
-    'Grad-SHAP': [0.3906, 0.4844, 0.5156, 0.6562]
-}
+def create_sensitivity_chart(base_dir, radii):
+    results = []
 
-# 2. Create a pandas DataFrame for easy management and plotting
-df = pd.DataFrame(data)
-df = df.set_index('Tolerance Radius') # Set Radius as the index (X-axis)
+    # 1. Đọc dữ liệu từ các thư mục
+    for r in radii:
+        csv_path = Path(base_dir) / f"pointing_game_radius_{r}" / "pointing_game_results.csv"
+        if csv_path.exists():
+            df_r = pd.read_csv(csv_path, index_col=0) # Đọc và lấy cột đầu làm index (Grad-CAM, SHAP...)
+            results.append({
+                'Radius': r,
+                'Grad-CAM': df_r.loc['Grad-CAM', 'mean_hit_rate'],
+                'SHAP': df_r.loc['SHAP', 'mean_hit_rate'],
+                'Grad-SHAP': df_r.loc['Grad-SHAP', 'mean_hit_rate']
+            })
+        else:
+            print(f"[WARN] Không tìm thấy file: {csv_path}")
 
-print("Data to be plotted:")
-print(df)
-print("-" * 40)
+    if not results:
+        print("[ERROR] Không có dữ liệu để vẽ!")
+        return
 
-# 3. Create the line plot
-plt.figure(figsize=(10, 6))
+    # 2. Chuyển thành DataFrame để vẽ
+    df = pd.DataFrame(results).sort_values('Radius')
+    df = df.set_index('Radius')
 
-# Plot each line for each method
-# Main method (Grad-SHAP) is solid and prominent
-plt.plot(df.index, df['Grad-SHAP'], label='Grad-SHAP (Ours)', color='green', marker='o', linewidth=2.5, markersize=8)
+    print("Dữ liệu thực tế thu thập được:")
+    print(df)
+    print("-" * 40)
 
-# Baseline methods are dashed or dotted
-plt.plot(df.index, df['Grad-CAM'], label='Grad-CAM', color='blue', marker='s', linestyle='--', alpha=0.7)
-plt.plot(df.index, df['SHAP'], label='SHAP', color='red', marker='^', linestyle=':', alpha=0.7)
+    # 3. Vẽ biểu đồ
+    plt.figure(figsize=(11, 7), dpi=300)
+    
+    # Vẽ đường Grad-SHAP (Nổi bật nhất)
+    plt.plot(df.index, df['Grad-SHAP'], label='Grad-SHAP (Ours)', 
+             color='#2ecc71', marker='o', linewidth=3, markersize=10, zorder=5)
 
-# 4. Customize and style the plot
-plt.title('Pointing Game (S-PT) Sensitivity vs. Tolerance Radius', fontsize=16, fontweight='bold')
-plt.xlabel('Tolerance Radius (pixels)', fontsize=12)
-plt.ylabel('Hit Rate (Higher is Better)', fontsize=12)
+    # Vẽ các đường Baseline
+    plt.plot(df.index, df['Grad-CAM'], label='Grad-CAM', 
+             color='#3498db', marker='s', linestyle='--', linewidth=2, alpha=0.8)
+    plt.plot(df.index, df['SHAP'], label='SHAP', 
+             color='#e74c3c', marker='^', linestyle=':', linewidth=2, alpha=0.8)
 
-# Ensure X-axis ticks match your radius values
-plt.xticks([1, 5, 10, 20])
+    # 4. Tinh chỉnh giao diện (Styling)
+    plt.title('Pointing Game (S-PT) Sensitivity Analysis', fontsize=18, fontweight='bold', pad=20)
+    plt.xlabel('Tolerance Radius (pixels)', fontsize=14, fontweight='bold')
+    plt.ylabel('Hit Rate (Higher is Better)', fontsize=14, fontweight='bold')
+    
+    plt.xticks(radii, fontsize=12)
+    plt.yticks([i/10 for i in range(11)], fontsize=12)
+    plt.ylim(0, 1.05)
+    plt.xlim(min(radii)-1, max(radii)+1)
+    
+    plt.grid(True, linestyle='--', alpha=0.5)
+    plt.legend(fontsize=12, loc='lower right', frameon=True, shadow=True)
 
-# Set Y-axis limit from 0 to 1 (since Hit Rate is a percentage)
-plt.ylim(0, 1.0)
+    # Thêm nhãn giá trị cho Grad-SHAP
+    for r, val in df['Grad-SHAP'].items():
+        plt.text(r, val + 0.02, f'{val:.2f}', 
+                 ha='center', color='#27ae60', fontweight='bold', fontsize=11)
 
-# Add grid and legend
-plt.grid(True, linestyle='--', alpha=0.6)
-plt.legend(fontsize=11, loc='best')
+    # Thêm ghi chú vùng ổn định
+    plt.axvspan(10, 20, color='gray', alpha=0.1, label='Saturation Zone')
 
-# Add value labels to the main "Grad-SHAP" line for clarity
-for radius, hit_rate in df['Grad-SHAP'].items():
-    plt.text(radius, hit_rate + 0.02, f'{hit_rate:.3f}', 
-             horizontalalignment='center', color='green', fontweight='bold')
+    plt.tight_layout()
+    
+    # 5. Lưu file
+    output_name = 'pointing_game_final_comparison.png'
+    plt.savefig(output_name)
+    print(f"\n[SUCCESS] Đã lưu biểu đồ so sánh tại: {output_name}")
 
-plt.tight_layout() # Adjust layout to prevent clipping
-
-# 5. Save the plot to a file
-output_filename = 'pointing_game_sensitivity_analysis.png'
-plt.savefig(output_filename, dpi=300)
-
-print(f"Plot successfully saved to: {output_filename}")
-
-# Optional: display the plot (may be disabled in some environments)
-# plt.show()
+if __name__ == "__main__":
+    # Danh sách các bán kính bạn đã chạy
+    target_radii = [1, 5, 10, 15, 20]
+    current_dir = "/root/kiet/fun/results/pointing_game"
+    
+    create_sensitivity_chart(current_dir, target_radii)

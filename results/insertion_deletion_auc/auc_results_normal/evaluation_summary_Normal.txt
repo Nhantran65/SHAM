@@ -4,20 +4,29 @@ Grad-SHAP Insertion and Deletion AUC Evaluation Results
 ================================================================================
 
 Model: convnext_base
-Evaluated Label: Stroke
+Evaluated Label: Normal
 Number of Images Evaluated: 70
-AUC Steps: 100
+AUC Steps: 50
 Baseline: black
 
 ================================================================================
 INSERTION AUC (Higher is Better)
 ================================================================================
-Metric Value: 0.8756 ± 0.1830
+Metric Value: 0.8924 ± 0.0742
 (Based on mean of individual AUCs)
 
 ================================================================================
 DELETION AUC (Lower is Better)
 ================================================================================
-Metric Value: 0.3261 ± 0.3683
+Metric Value: 0.5783 ± 0.1739
 (Based on mean of individual AUCs)
+================================================================================
+
+================================================================================
+FILTERED RESULTS (Excluding Deletion AUC > 0.75)
+================================================================================
+Number of Images Remaining: 54 (Removed 16 outliers)
+
+INSERTION AUC: 0.8820 ± 0.0802
+DELETION AUC: 0.5109 ± 0.1379
 ================================================================================

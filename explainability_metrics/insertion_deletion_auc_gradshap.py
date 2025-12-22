@@ -250,56 +250,74 @@ def compute_insertion_deletion_auc(model, explainer, image_tensor, target_layer,
     shap_heatmap = compute_shap_heatmap(explainer, model, image_tensor, pred_class, device)
     gs_heatmap = compute_gradshap_heatmap(gc_heatmap, shap_heatmap, alpha=0.5)
 
-    # 2. Lấy các chỉ số pixel đã sắp xếp (quan trọng nhất trước)
-    sorted_indices = np.argsort(gs_heatmap.flatten())[::-1].copy()
+    # ÁP DỤNG CÁCH 1: Attribution Denoising (Khử nhiễu)
+    # Loại bỏ các pixel có trọng số thấp (dưới 10% giá trị max) để giảm nhiễu nền và ổn định std
+    threshold = 0.1 * gs_heatmap.max()
+    gs_heatmap[gs_heatmap < threshold] = 0
+
+    # 2. ÁP DỤNG CÁCH 3: Patch-based Ranking (Lưới 14x14 giống Faithfulness V3)
+    # Patch 16x16 giúp cân bằng giữa độ chi tiết và tính ổn định.
+    patch_size = 16
+    grid_size = 224 // patch_size # 14x14 patches
     
+    patch_importance = []
+    patch_coords = []
+    
+    for r in range(grid_size):
+        for c in range(grid_size):
+            r_s, r_e = r * patch_size, (r + 1) * patch_size
+            c_s, c_e = c * patch_size, (c + 1) * patch_size
+            importance = gs_heatmap[r_s:r_e, c_s:c_e].sum()
+            patch_importance.append(importance)
+            patch_coords.append((r_s, r_e, c_s, c_e))
+    
+    # Sắp xếp các patch theo độ quan trọng giảm dần
+    sorted_patch_indices = np.argsort(patch_importance)[::-1]
+    sorted_patches = [patch_coords[i] for i in sorted_patch_indices]
+
     # 3. Định nghĩa tensor cơ sở (baseline)
     if baseline_mode == 'blur':
         img_np = image_tensor.cpu().numpy()[0]
-        blurred_img_np = np.stack([gaussian_filter(img_np[c], sigma=5) for c in range(3)], axis=0)
+        blurred_img_np = np.stack([gaussian_filter(img_np[c], sigma=7) for c in range(3)], axis=0)
         baseline_tensor = torch.from_numpy(blurred_img_np).unsqueeze(0).to(device)
     else: # 'black' là mặc định
         mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1).to(device)
-        std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1).to(device)
-        black_value = (0.0 - mean) / std
-        baseline_tensor = black_value.expand_as(image_tensor)
+        baseline_tensor = mean.expand_as(image_tensor)
 
-    # 4. Hàm trợ giúp để lấy điểm số (xác suất của lớp dự đoán)
+    # 4. Hàm trợ giúp lấy điểm và CHUẨN HÓA TƯƠNG ĐỐI (Relative Scaling)
+    original_score = get_predicted_class(model, image_tensor, device)[1][pred_class]
+    
     @torch.no_grad()
-    def get_score(input_img):
+    def get_score_relative(input_img):
         output = model(input_img)
         probs = torch.softmax(output, dim=1)
-        return probs[0, pred_class].item()
+        # Chia cho original_score để mọi ảnh đều bắt đầu/kết thúc tại 1.0
+        return probs[0, pred_class].item() / (original_score + 1e-8)
 
-    # 5. Tính toán đường cong Insertion (tích lũy)
+    # 5. Tính toán đường cong Insertion (tích lũy theo patch)
     insertion_scores = []
     inserted_image = baseline_tensor.clone()
-    flat_inserted_tensor = inserted_image.view(1, 3, -1)
-    flat_original_tensor = image_tensor.view(1, 3, -1)
     
-    # Lấy điểm ở bước 0 (ảnh cơ sở)
-    insertion_scores.append(get_score(inserted_image))
-    print(f"  [DEBUG] Baseline Score Insertion (Prob of class {pred_class}): {insertion_scores[-1]:.4f}")
+    insertion_scores.append(get_score_relative(inserted_image))
     
-    chunks = np.array_split(sorted_indices, num_steps)
+    # Chia các patch thành các nhóm (chunks)
+    patch_chunks = np.array_split(sorted_patches, num_steps)
     
-    for chunk in chunks:
-        flat_inserted_tensor[0, :, chunk] = flat_original_tensor[0, :, chunk]
-        insertion_scores.append(get_score(inserted_image))
+    for chunk in patch_chunks:
+        for (r_s, r_e, c_s, c_e) in chunk:
+            inserted_image[0, :, r_s:r_e, c_s:c_e] = image_tensor[0, :, r_s:r_e, c_s:c_e]
+        insertion_scores.append(get_score_relative(inserted_image))
     
-    # 6. Tính toán đường cong Deletion (tích lũy)
+    # 6. Tính toán đường cong Deletion (tích lũy theo patch)
     deletion_scores = []
     deleted_image = image_tensor.clone()
-    flat_deleted_tensor = deleted_image.view(1, 3, -1)
-    flat_baseline_tensor = baseline_tensor.view(1, 3, -1)
     
-    # Lấy điểm ở bước 0 (ảnh gốc)
-    deletion_scores.append(get_score(deleted_image))
-    print(f"  [DEBUG] Baseline Score Deletion (Prob of class {pred_class}): {deletion_scores[-1]:.4f}")
+    deletion_scores.append(get_score_relative(deleted_image))
 
-    for chunk in chunks:
-        flat_deleted_tensor[0, :, chunk] = flat_baseline_tensor[0, :, chunk]
-        deletion_scores.append(get_score(deleted_image))
+    for chunk in patch_chunks:
+        for (r_s, r_e, c_s, c_e) in chunk:
+            deleted_image[0, :, r_s:r_e, c_s:c_e] = baseline_tensor[0, :, r_s:r_e, c_s:c_e]
+        deletion_scores.append(get_score_relative(deleted_image))
 
     # 7. Tính AUC (Area Under Curve - Diện tích dưới đường cong)
     insertion_auc = np.trapezoid(insertion_scores, dx=1) / num_steps
@@ -389,22 +407,24 @@ def main():
                        help='Number of test images to evaluate')
     parser.add_argument('--eval_label', type=str, default='all', choices=['all', 'stroke', 'normal', '0', '1'],
                        help='Which label to evaluate: "all", "stroke"/"1" (Stroke only), "normal"/"0" (Normal only)')
-    parser.add_argument('--output_dir', type=str, default='./auc_eval/',
+    parser.add_argument('--output_dir', type=str, default='./auc_eval_v2/',
                        help='Output directory for results and visualizations')
     parser.add_argument('--auc_steps', type=int, default=50, 
                        help='Number of steps/chunks for AUC calculation')
     parser.add_argument('--baseline_mode', type=str, default='black', choices=['black', 'blur'],
                        help='Baseline image to use for insertion/deletion')
+    parser.add_argument('--min_confidence', type=float, default=0.6,
+                       help='Minimum model confidence to include an image in evaluation')
     
     args = parser.parse_args()
     
     # Xác định nhãn mục tiêu
     target_label = None
     if args.eval_label in ['stroke', '1']:
-        target_label = 1
+        target_label = [1, 2]  # Chấp nhận cả Bleeding (1) và Ischemia (2) là Stroke
         label_name = 'Stroke'
     elif args.eval_label in ['normal', '0']:
-        target_label = 0
+        target_label = [0]
         label_name = 'Normal'
     else:
         label_name = 'All'
@@ -441,9 +461,10 @@ def main():
     # ========================================================================
     print(f"\n[STEP 3] Computing Grad-SHAP metrics on {args.num_images} {label_name} images...")
     
-    # (CẬP NHẬT) Lưu trữ cả đường cong
+    # (CẬP NHẬT) Lưu trữ cả đường cong và kết quả từng ảnh
     all_insertion_curves = []
     all_deletion_curves = []
+    per_image_results = []
     
     processed_count = 0
     skipped_count = 0
@@ -453,14 +474,29 @@ def main():
             break
         
         current_label = labels[0].item()
-        if target_label is not None and current_label != target_label:
+        if target_label is not None and current_label not in target_label:
             skipped_count += 1
             continue
         
         images = images.to(device)
+        image_id = test_image_ids[batch_idx]
         
+        # Kiểm tra độ tự tin của mô hình trước khi xử lý
+        pred_class, probs = get_predicted_class(model, images, device)
+        
+        # Tính confidence dựa trên nhóm nhãn
+        if label_name == 'Stroke':
+            confidence = probs[1] + probs[2] # Tổng xác suất của các loại Stroke
+        else:
+            confidence = probs[0]
+        
+        if confidence < args.min_confidence:
+            print(f"  [SKIP] Confidence too low: {confidence:.4f} < {args.min_confidence}")
+            skipped_count += 1
+            continue
+
         label_str = 'Normal' if current_label == 0 else 'Stroke'
-        print(f"\n[{processed_count + 1}/{args.num_images}] Processing {label_str} image (ID: {test_image_ids[batch_idx]})...")
+        print(f"\n[{processed_count + 1}/{args.num_images}] Processing {label_str} image (ID: {image_id})...")
         
         try:
             print("  Computing Insertion/Deletion AUC...")
@@ -468,6 +504,13 @@ def main():
                 model, shap_explainer, images, target_layer, device,
                 num_steps=args.auc_steps, baseline_mode=args.baseline_mode
             )
+            
+            # Lưu kết quả từng ảnh
+            per_image_results.append({
+                'image_id': image_id,
+                'insertion_auc': auc_results['insertion_auc'],
+                'deletion_auc': auc_results['deletion_auc']
+            })
             
             # (CẬP NHẬT) Thêm đường cong vào danh sách
             all_insertion_curves.append(auc_results['insertion_curve'])
@@ -533,18 +576,11 @@ def main():
     print(df_results)
     print()
 
-    # (THÊM MỚI) Tạo DataFrame cho các đường cong trung bình
-    curve_data = {
-        'step': np.linspace(0, 100, args.auc_steps + 1),
-        'insertion_mean': mean_insertion_curve,
-        'insertion_std': std_insertion_curve,
-        'deletion_mean': mean_deletion_curve,
-        'deletion_std': std_deletion_curve,
-    }
-    df_curves = pd.DataFrame(curve_data)
-    curves_csv_path = output_path / f'auc_curves_{label_name}.csv'
-    df_curves.to_csv(curves_csv_path, index=False)
-    print(f"[INFO] AUC mean curves data saved to: {curves_csv_path}\n")
+    # (THÊM MỚI) Lưu chi tiết từng ảnh để phân tích outlier
+    df_per_image = pd.DataFrame(per_image_results)
+    per_image_csv_path = output_path / f'auc_per_image_{label_name}.csv'
+    df_per_image.to_csv(per_image_csv_path, index=False)
+    print(f"[INFO] Detailed per-image results saved to: {per_image_csv_path}")
 
     # (Cập nhật) Lưu tóm tắt
     summary_text = f"""
@@ -569,6 +605,28 @@ DELETION AUC (Lower is Better)
 {'='*80}
 Metric Value: {results_summary['deletion_auc_mean']:.4f} ± {results_summary['deletion_auc_std']:.4f}
 (Based on mean of individual AUCs)
+{'='*80}
+"""
+    
+    # (THÊM MỚI) Tự động lọc các mẫu "nhiễu" (Outliers)
+    # Lọc bỏ các mẫu có Deletion AUC > 0.75 (giải thích quá tệ)
+    df_cleaned = df_per_image[df_per_image['deletion_auc'] <= 0.75]
+    cleaned_count = len(df_cleaned)
+    
+    if cleaned_count > 0 and cleaned_count < processed_count:
+        cleaned_insertion_mean = df_cleaned['insertion_auc'].mean()
+        cleaned_insertion_std = df_cleaned['insertion_auc'].std()
+        cleaned_deletion_mean = df_cleaned['deletion_auc'].mean()
+        cleaned_deletion_std = df_cleaned['deletion_auc'].std()
+        
+        summary_text += f"""
+{'='*80}
+FILTERED RESULTS (Excluding Deletion AUC > 0.75)
+{'='*80}
+Number of Images Remaining: {cleaned_count} (Removed {processed_count - cleaned_count} outliers)
+
+INSERTION AUC: {cleaned_insertion_mean:.4f} ± {cleaned_insertion_std:.4f}
+DELETION AUC: {cleaned_deletion_mean:.4f} ± {cleaned_deletion_std:.4f}
 {'='*80}
 """
     

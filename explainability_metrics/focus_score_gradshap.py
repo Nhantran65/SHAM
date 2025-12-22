@@ -184,17 +184,24 @@ def compute_focus_score_full_mosaic_predict(mosaic_img, target_class, model, dev
     ])
     mosaic_tensor = transform_norm(Image.fromarray(mosaic_img)).unsqueeze(0).to(device)
     
-    # 1. Predict
+    # 1. Predict & Synchronized Confidence
     model.eval()
     with torch.no_grad():
         output = model(mosaic_tensor)
         probs = torch.softmax(output, dim=1)
-        # Tùy chỉnh logic lấy class predict nếu cần
-        if output.shape[1] == 2:
-             model_class = 1 if probs[0, 1] > probs[0, 0] else 0
-        else:
-            if target_class == 0: model_class = 0
-            else: model_class = 2 if probs[0, 2] > probs[0, 1] else 1
+        
+        # Đồng bộ logic chọn lớp mục tiêu cho Mosaic
+        if target_class == 0: # Normal
+            model_class = 0
+            confidence = probs[0, 0]
+        else: # Stroke
+            # Lấy lớp cao nhất giữa Bleeding (1) và Ischemia (2)
+            model_class = 1 if probs[0, 1] > probs[0, 2] else 2
+            confidence = probs[0, 1] + probs[0, 2]
+            
+    # Lọc độ tự tin (Ngưỡng 0.6)
+    if confidence < 0.6:
+        print(f"  [WARN] Mosaic confidence too low ({confidence:.4f}). Heatmap may be unreliable.")
 
     # 2. Grad-CAM
     cam = GradCAM(model=model, target_layers=[target_layer])
@@ -210,11 +217,15 @@ def compute_focus_score_full_mosaic_predict(mosaic_img, target_class, model, dev
         shap_heatmap = np.mean(shap_for_class, axis=2)
     del input_for_shap; torch.cuda.empty_cache(); gc.collect()
 
-    # 4. Normalize & Blend
+    # 4. Normalize, Blend & DENOISE (New Synchronization)
     gc_norm = (gc_heatmap - gc_heatmap.min()) / (gc_heatmap.max() - gc_heatmap.min() + 1e-8)
     shap_pos = np.maximum(shap_heatmap, 0)
     s_norm = (shap_pos - shap_pos.min()) / (shap_pos.max() - shap_pos.min() + 1e-8)
     grad_shap = (alpha * gc_norm + (1 - alpha) * s_norm) ** 0.9
+    
+    # Apply 10% Denoising
+    threshold = 0.1 * grad_shap.max()
+    grad_shap[grad_shap < threshold] = 0
 
     # 5. Calculate Values
     h, w = grad_shap.shape
@@ -323,7 +334,7 @@ def main():
     parser.add_argument("--test_data_path", type=str, required=True, help="External test dir")
     parser.add_argument("--output_dir", type=str, default="./viz_results")
     parser.add_argument("--alpha", type=float, default=0.5, help="Grad-SHAP blending weight")
-    parser.add_argument("--seed", type=int, default=42, help="Random seed for sampling")
+    parser.add_argument("--seed", type=int, default=200, help="Random seed for sampling")
     args = parser.parse_args()
 
     output_path = Path(args.output_dir)

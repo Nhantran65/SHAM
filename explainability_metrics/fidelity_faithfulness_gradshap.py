@@ -514,7 +514,7 @@ def main():
                        help='Number of test images to evaluate')
     parser.add_argument('--eval_label', type=str, default='all', choices=['all', 'stroke', 'normal', '0', '1'],
                        help='Which label to evaluate: "all", "stroke"/"1" (Stroke only), "normal"/"0" (Normal only)')
-    parser.add_argument('--output_dir', type=str, default='./fidelity_faithfulness_eval_v3_2/',
+    parser.add_argument('--output_dir', type=str, default='./fidelity_faithfulness_eval_normal/',
                        help='Output directory for results and visualizations')
     parser.add_argument('--faithfulness_iterations', type=int, default=200, 
                        help='Number of random subset iterations for faithfulness metric')

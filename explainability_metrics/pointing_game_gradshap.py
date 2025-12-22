@@ -432,23 +432,37 @@ def main():
         
         images = images.to(device)
         
-        # KIỂM TRA 1: Ảnh có bị dự đoán sai không?
-        pred_class, _ = get_predicted_class(model, images, device)
-        if pred_class == 0: # Dự đoán là 'Normal'
-            print(f"\n[SKIP] Image {image_id} - Misclassified (True: Stroke, Pred: Normal)")
+        # KIỂM TRA 1: Ảnh có bị dự đoán sai không? (Đã đồng bộ Stroke = 1+2)
+        pred_class, probs = get_predicted_class(model, images, device)
+        
+        # Tính confidence và lớp mục tiêu
+        if current_label in [1, 2]: # Nhãn thật là Stroke
+            confidence = probs[1] + probs[2]
+            stroke_class_idx = 1 if probs[1] > probs[2] else 2
+            is_correct = confidence >= 0.6 # Ngưỡng tự tin 0.6
+        else: # Nhãn thật là Normal
+            confidence = probs[0]
+            stroke_class_idx = 0
+            is_correct = confidence >= 0.6
+
+        if not is_correct:
+            print(f"\n[SKIP] Image {image_id} - Low Confidence or Misclassified (Confidence: {confidence:.4f})")
             skipped_misclassified += 1
             continue
         
-        # (pred_class là 1 hoặc 2, đều là 'Stroke')
-        stroke_class_idx = pred_class 
-        
-        # KIỂM TRA 2: Ảnh có mask ground-truth không?
-        mask_path = test_mask_dir / f"{image_id}.png"
-        gt_mask = load_ground_truth_mask(str(mask_path))
-        
-        if gt_mask is None:
-            print(f"\n[SKIP] Image {image_id} - No mask found at {mask_path}")
-            skipped_no_mask += 1
+        # KIỂM TRA 2: Ảnh có mask ground-truth không? (Chỉ dành cho Stroke)
+        if current_label in [1, 2]:
+            mask_path = test_mask_dir / f"{image_id}.png"
+            gt_mask = load_ground_truth_mask(str(mask_path))
+            
+            if gt_mask is None:
+                print(f"\n[SKIP] Image {image_id} - No mask found at {mask_path}")
+                skipped_no_mask += 1
+                continue
+        else:
+            # Đối với Normal, Pointing Game không thực sự định nghĩa vùng trúng
+            # Nhưng để đồng bộ, ta có thể bỏ qua hoặc xử lý riêng
+            skipped_not_stroke += 1
             continue
             
         print(f"\n[{processed_stroke_count + 1}/{args.num_images}] Processing Stroke image (ID: {image_id})...")

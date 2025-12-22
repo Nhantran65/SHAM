@@ -4,13 +4,13 @@ import numpy as np
 # 1. Define the data from your evaluation results
 metrics = ['Faithfulness Correlation', 'Score Fidelity', 'Decision Fidelity']
 
-# Data for 'Stroke' (N=70)
-stroke_means = [0.6803, 0.9500, 0.9770]
-stroke_stds = [0.1514, 0.0927, 0.0640]
+# Data for 'Stroke' (Advanced V3, N=65)
+stroke_means = [0.6956, 0.9608, 0.9821]
+stroke_stds = [0.1528, 0.0706, 0.0458]
 
-# Data for 'Normal' (N=70)
-normal_means = [0.6460, 0.8883, 0.9048]
-normal_stds = [0.1788, 0.2134, 0.2352]
+# Data for 'Normal' (Advanced V3, N=70)
+normal_means = [0.5997, 0.9058, 0.9183]
+normal_stds = [0.2046, 0.1920, 0.2078]
 
 # 2. Set up the plotting parameters
 x = np.arange(len(metrics))  # The label locations [0, 1, 2]
@@ -21,7 +21,7 @@ fig, ax = plt.subplots(figsize=(12, 7))
 # 3. Plot the bars
 # Plot 'Stroke' bars at position x - width/2
 rects1 = ax.bar(x - width/2, stroke_means, width, 
-                label='Stroke (N=70)', yerr=stroke_stds, 
+                label='Stroke (N=65)', yerr=stroke_stds, 
                 capsize=5, color='#e74c3c', alpha=0.8, 
                 edgecolor='black')
 
@@ -32,8 +32,8 @@ rects2 = ax.bar(x + width/2, normal_means, width,
                 edgecolor='black')
 
 # 4. Add titles, labels, and formatting
-ax.set_ylabel('Score (Higher is Better)', fontsize=12, fontweight='bold')
-ax.set_title('Grad-SHAP Quality & Fidelity Metrics by Class', fontsize=16, fontweight='bold')
+ax.set_ylabel('Score / AUC (Higher is Better)', fontsize=12, fontweight='bold')
+ax.set_title('Grad-SHAP Quality & Fidelity Metrics (Advanced V3)', fontsize=16, fontweight='bold')
 ax.set_xticks(x)
 ax.set_xticklabels(metrics, fontsize=11)
 ax.legend(fontsize=11)

@@ -1,5 +1,5 @@
 ## 1. Dataset & Preprocessing
-* **Data Source:** [Brain Stroke CT Dataset (Kaggle)](https://www.kaggle.com/datasets/ozguraslank/brain-stroke-ct-dataset/data)
+* **Data Source:** [Brain Stroke CT Dataset (pubmed)](https://pubmed.ncbi.nlm.nih.gov/35943079/)
 
 * **Data Statistics (Original Dataset):** A total of **6,650** CT scan images, including:
 

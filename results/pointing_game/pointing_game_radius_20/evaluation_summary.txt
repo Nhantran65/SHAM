@@ -14,7 +14,7 @@ Metric Value: Mean ± Std. Dev.
 
 - Grad-CAM:   0.7692 ± 0.4213
 - SHAP:       0.5692 ± 0.4952
-- Grad-SHAP:  0.7692 ± 0.4213
+- SHAM:  0.7692 ± 0.4213
 
 Interpretation: Tỷ lệ phần trăm (%) mà điểm quan trọng nhất
 (pixel có giá trị cao nhất) trong heatmap nằm trong hoặc

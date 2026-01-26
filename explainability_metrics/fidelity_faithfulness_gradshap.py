@@ -201,15 +201,14 @@ def compute_gradshap_heatmap(grad_cam_heatmap, shap_heatmap, alpha=0.5):
     else:
         gc_norm = np.zeros_like(grad_cam_heatmap)
     
-    # Use absolute SHAP values to preserve magnitude information
-    shap_magnitude = np.abs(shap_heatmap)
+    shap_positive = np.maximum(shap_heatmap, 0)
     
-    shap_min = shap_magnitude.min()
-    shap_max = shap_magnitude.max()
+    shap_min = shap_positive.min()
+    shap_max = shap_positive.max()
     if shap_max - shap_min > 1e-6:
-        s_norm = (shap_magnitude - shap_min) / (shap_max - shap_min)
+        s_norm = (shap_positive - shap_min) / (shap_max - shap_min)
     else:
-        s_norm = np.zeros_like(shap_magnitude)
+        s_norm = np.zeros_like(shap_positive)
     
     # Combine
     grad_shap = alpha * gc_norm + (1 - alpha) * s_norm
@@ -407,8 +406,8 @@ def compute_fidelity_metrics(model, explainer, image_tensor, target_layer, devic
     
     # Normalize AUC by the range of x to keep it in [0, 1] range
     x_range = x[-1] - x[0]
-    score_auc = np.trapz(score_fidelity_list, x) / x_range if x_range > 0 else score_fidelity_list[0]
-    decision_auc = np.trapz(decision_fidelity_list, x) / x_range if x_range > 0 else decision_fidelity_list[0]
+    score_auc = np.trapezoid(score_fidelity_list, x) / x_range if x_range > 0 else score_fidelity_list[0]
+    decision_auc = np.trapezoid(decision_fidelity_list, x) / x_range if x_range > 0 else decision_fidelity_list[0]
     
     return {
         'score_fidelity': score_auc,

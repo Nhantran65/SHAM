@@ -15,7 +15,7 @@ def create_sensitivity_chart(base_dir, radii):
                 'Radius': r,
                 'Grad-CAM': df_r.loc['Grad-CAM', 'mean_hit_rate'],
                 'SHAP': df_r.loc['SHAP', 'mean_hit_rate'],
-                'Grad-SHAP': df_r.loc['Grad-SHAP', 'mean_hit_rate']
+                'SHAM': df_r.loc['SHAM', 'mean_hit_rate']
             })
         else:
             print(f"[WARN] Không tìm thấy file: {csv_path}")
@@ -35,8 +35,8 @@ def create_sensitivity_chart(base_dir, radii):
     # 3. Vẽ biểu đồ
     plt.figure(figsize=(11, 7), dpi=300)
     
-    # Vẽ đường Grad-SHAP (Nổi bật nhất)
-    plt.plot(df.index, df['Grad-SHAP'], label='Grad-SHAP (Ours)', 
+    # Vẽ đường SHAM (Nổi bật nhất)
+    plt.plot(df.index, df['SHAM'], label='SHAM (Ours)', 
              color='#2ecc71', marker='o', linewidth=3, markersize=10, zorder=5)
 
     # Vẽ các đường Baseline
@@ -58,8 +58,8 @@ def create_sensitivity_chart(base_dir, radii):
     plt.grid(True, linestyle='--', alpha=0.5)
     plt.legend(fontsize=12, loc='lower right', frameon=True, shadow=True)
 
-    # Thêm nhãn giá trị cho Grad-SHAP
-    for r, val in df['Grad-SHAP'].items():
+    # Thêm nhãn giá trị cho SHAM
+    for r, val in df['SHAM'].items():
         plt.text(r, val + 0.02, f'{val:.2f}', 
                  ha='center', color='#27ae60', fontweight='bold', fontsize=11)
 

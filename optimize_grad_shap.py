@@ -184,6 +184,11 @@ def normalize_and_combine(heatmap_gc: np.ndarray, heatmap_s: np.ndarray, alpha: 
     
     # Weighted combination: alpha * Grad-CAM + (1-alpha) * SHAP
     combined_heatmap = alpha * heatmap_gc_norm + (1 - alpha) * heatmap_s_norm
+    combined_heatmap = np.power(combined_heatmap, 0.9)
+    
+    # Apply 10% Denoising
+    threshold = 0.1 * combined_heatmap.max()
+    combined_heatmap[combined_heatmap < threshold] = 0
     
     return combined_heatmap.astype(np.float32)
 
@@ -480,7 +485,7 @@ Interpretation:
         # Labels and formatting
         ax.set_xlabel('Alpha (Mixing Parameter)', fontsize=12, fontweight='bold')
         ax.set_ylabel('Average IoU Score', fontsize=12, fontweight='bold')
-        ax.set_title(f'Grad-SHAP Optimization: IoU vs. Alpha\n(Model: {args.model_name}, Images: {processed_stroke_count})', 
+        ax.set_title(f'SHAM Optimization: IoU vs. Alpha\n(Model: {args.model_name}, Images: {processed_stroke_count})', 
                      fontsize=14, fontweight='bold')
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize=10)
@@ -524,7 +529,11 @@ Implementation:
 In evaluate_grad_shap.py, replace the Grad-SHAP calculation with:
 
     alpha = {optimal_alpha:.2f}
-    heatmap_gs = alpha * heatmap_gc_norm + (1 - alpha) * heatmap_s_norm
+    heatmap_gs = (alpha * heatmap_gc_norm + (1 - alpha) * heatmap_s_norm) ** 0.9
+    
+    # Apply 10% Denoising
+    threshold = 0.1 * heatmap_gs.max()
+    heatmap_gs[heatmap_gs < threshold] = 0
 
 This data-driven approach ensures optimal performance!
 ========================================

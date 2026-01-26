@@ -1,0 +1,9 @@
+SHAP Evaluation Results
+Model: convnext_base
+Label: Stroke
+Processed: 65
+Min Confidence: 0.6
+
+Faithfulness: 0.6866 ± 0.1524
+Score Fidelity: 0.9947 ± 0.0163
+Decision Fidelity: 0.9966 ± 0.0134

@@ -1,8 +1,8 @@
 """
-Spatial Pointing Game (S-PT) Metric Implementation for Grad-SHAP
+Spatial Pointing Game (S-PT) Metric Implementation for SHAM
 Based on XAI evaluation methodology for stroke CT classification
 
-This script evaluates and compares Grad-SHAP, Grad-CAM, and SHAP
+This script evaluates and compares SHAM, Grad-CAM, and SHAP
 explanations using the Pointing Game metric.
 
 1. Pointing Game (Hit Rate):
@@ -294,10 +294,10 @@ def compute_pointing_game_hit_rate(heatmap: np.ndarray, gt_mask: np.ndarray, tol
 # ============================================================================
 
 def plot_all_metrics_summary(results_summary, output_path):
-    """Tạo biểu đồ tóm tắt cho tất cả các chỉ số (Grad-CAM, SHAP, Grad-SHAP)."""
+    """Tạo biểu đồ tóm tắt cho tất cả các chỉ số (Grad-CAM, SHAP, SHAM)."""
     fig, ax = plt.subplots(figsize=(10, 6))
     
-    methods = ['Grad-CAM', 'SHAP', 'Grad-SHAP']
+    methods = ['Grad-CAM', 'SHAP', 'SHAM']
     values = [
         results_summary['gc_hit_rate_mean'],
         results_summary['s_hit_rate_mean'],
@@ -346,7 +346,7 @@ def main():
     2. Khởi tạo SHAP explainer
     3. Lặp qua các ảnh STROKE (nhãn 1)
     4. Bỏ qua nếu ảnh bị dự đoán sai hoặc không có mask
-    5. Tính toán heatmap cho Grad-CAM, SHAP, và Grad-SHAP
+    5. Tính toán heatmap cho Grad-CAM, SHAP, và SHAM
     6. Tính toán Pointing Game Hit/Miss cho cả ba
     7. Tạo thống kê tóm tắt và trực quan hóa
     """
@@ -375,7 +375,7 @@ def main():
     print(f"XAI Spatial Pointing Game (S-PT) Metric Evaluation")
     print(f"{'='*80}\n")
     print(f"Model: {args.model_name}")
-    print(f"Evaluating: Grad-CAM vs. SHAP vs. Grad-SHAP")
+    print(f"Evaluating: Grad-CAM vs. SHAP vs. SHAM")
     print(f"Target Images: {args.num_images} correctly classified Stroke images")
     print(f"Tolerance Radius: {args.tolerance_radius} pixels")
     print(f"Output Directory: {args.output_dir}\n")
@@ -470,7 +470,7 @@ def main():
         
         try:
             # Tính toán 3 heatmaps
-            print("  Calculating heatmaps (Grad-CAM, SHAP, Grad-SHAP)...")
+            print("  Calculating heatmaps (Grad-CAM, SHAP, SHAM)...")
             heatmap_gc = compute_gradcam_heatmap(model, images, stroke_class_idx, device, target_layer)
             heatmap_s = compute_shap_heatmap(shap_explainer, model, images, stroke_class_idx, device)
             heatmap_gs = compute_gradshap_heatmap(heatmap_gc, heatmap_s, alpha=0.5)
@@ -487,7 +487,7 @@ def main():
             
             print(f"  ✅ Grad-CAM: {'HIT' if hit_gc else 'MISS'}")
             print(f"  ✅ SHAP: {'HIT' if hit_s else 'MISS'}")
-            print(f"  ✅ Grad-SHAP: {'HIT' if hit_gs else 'MISS'}")
+            print(f"  ✅ SHAM: {'HIT' if hit_gs else 'MISS'}")
             
             processed_stroke_count += 1
             gc.collect()
@@ -529,7 +529,7 @@ def main():
             'mean_hit_rate': results_summary['s_hit_rate_mean'],
             'std_hit_rate': results_summary['s_hit_rate_std']
         },
-        'Grad-SHAP': {
+        'SHAM': {
             'mean_hit_rate': results_summary['gs_hit_rate_mean'],
             'std_hit_rate': results_summary['gs_hit_rate_std']
         }
@@ -559,7 +559,7 @@ Metric Value: Mean ± Std. Dev.
 
 - Grad-CAM:   {results_summary['gc_hit_rate_mean']:.4f} ± {results_summary['gc_hit_rate_std']:.4f}
 - SHAP:       {results_summary['s_hit_rate_mean']:.4f} ± {results_summary['s_hit_rate_std']:.4f}
-- Grad-SHAP:  {results_summary['gs_hit_rate_mean']:.4f} ± {results_summary['gs_hit_rate_std']:.4f}
+- SHAM:  {results_summary['gs_hit_rate_mean']:.4f} ± {results_summary['gs_hit_rate_std']:.4f}
 
 Interpretation: Tỷ lệ phần trăm (%) mà điểm quan trọng nhất
 (pixel có giá trị cao nhất) trong heatmap nằm trong hoặc

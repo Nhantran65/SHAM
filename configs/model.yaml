@@ -1,0 +1,84 @@
+model_name: convnext_base
+description: "ConvNeXt Base - Best performing model for stroke classification"
+
+# Model architecture
+architecture: convnext_base
+pretrained: true
+pretrained_source: "timm"  # Using timm library
+num_classes: 3
+
+# Model configuration
+input_size: 224
+in_channels: 3
+
+# Training hyperparameters
+training:
+  epochs: 50
+  batch_size: 32
+  learning_rate: 0.0001
+  weight_decay: 0.01
+  
+  # Optimizer
+  optimizer: "AdamW"
+  optimizer_params:
+    betas: [0.9, 0.999]
+    eps: 1.0e-08
+  
+  # Scheduler
+  scheduler: "CosineAnnealingLR"
+  scheduler_params:
+    T_max: 50
+    eta_min: 1.0e-06
+  
+  # Loss function
+  loss_function: "CrossEntropyLoss"
+  use_class_weights: true
+  
+  # Mixed precision training
+  use_amp: true  # Automatic Mixed Precision
+  
+  # Early stopping
+  early_stopping:
+    enabled: true
+    patience: 10
+    monitor: "val_f1"
+    mode: "max"
+
+# Fine-tuning strategy
+fine_tuning:
+  freeze_backbone: false
+  freeze_first_n_layers: 0
+  learning_rate_multiplier: 0.1  # LR for pretrained layers
+  
+# Grad-CAM configuration
+gradcam:
+  target_layer: "features.7.2"  # Last conv layer for ConvNeXt
+  use_cuda: true
+
+# Model performance (Brain Stroke Dataset)
+performance_brain_stroke:
+  accuracy: 0.9650
+  precision: 0.9846
+  recall: 0.9143
+  f1_score: 0.9481
+  auroc: 0.9855
+
+# Weights paths
+weights:
+  imagenet_pretrained: "weights/convnext_base/imagenet_pretrained.pth"
+  brain_stroke_best: "weights/convnext_base/brain_stroke_best.pth"
+  brisc2025_best: "weights/convnext_base/brisc2025_best.pth"
+
+# SHAM configuration
+sham:
+  default_alpha: 0.7  # Default alpha value (can be optimized)
+  alpha_optimization:
+    enabled: true
+    search_range: [0.0, 1.0]
+    num_steps: 21
+    metric: "iou"  # Optimize for IoU
+  gamma_correction: 0.9  # Non-linear enhancement
+  
+# Device configuration
+device: "cuda"
+multi_gpu: false

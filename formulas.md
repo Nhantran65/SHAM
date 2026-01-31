@@ -38,11 +38,11 @@ $$ H_{SHAP}(i, j) = \frac{1}{C} \sum_{c=1}^{C} \phi_{(i, j, c)} $$
 
 ---
 
-### 1.3 Grad-SHAP (Proposed Hybrid Method)
-Grad-SHAP combines the localization capability of Grad-CAM with the fine-grained details of SHAP using a weighted non-linear combination.
+### 1.3 SHAM (Proposed Hybrid Method)
+**SHAM (Shapley-Guided Hybrid Activation Mapping)** combines the localization capability of Grad-CAM with the fine-grained details of SHAP using a weighted non-linear combination.
 
 **Formula:**
-$$ H_{GradSHAP} = \left( \alpha \cdot H_{GradCAM}^{norm} + (1 - \alpha) \cdot H_{SHAP}^{norm} \right)^{0.9} $$
+$$ H_{SHAM} = \left( \alpha \cdot H_{GradCAM}^{norm} + (1 - \alpha) \cdot H_{SHAP}^{norm} \right)^{0.9} $$
 
 *Where:*
 - $H^{norm}$: Min-max normalized heatmap (scaled to $[0, 1]$). For SHAP, only positive contributions are used.

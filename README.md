@@ -1,93 +1,210 @@
-## 1. Dataset & Preprocessing
-* **Data Source:** [Brain Stroke CT Dataset (pubmed)](https://pubmed.ncbi.nlm.nih.gov/35943079/)
+# SHAM: Shapley-Guided Hybrid Activation Mapping
 
-* **Data Statistics (Original Dataset):** A total of **6,650** CT scan images, including:
+**Explainable AI for Stroke Lesion Localization in Brain CT Scans**
 
-* **Normal:** 4,427 images.
+> **Note**: This project has been refactored from "Grad-SHAP" to "SHAM" with multi-dataset support.
 
-* **Bleeding (Brain Hemorrhage):** 1,093 images.
+---
 
-* **Ischemia (Ischemic Ischemia):** 1,130 images.
+## 📌 Quick Start
 
-* **Test Set:** Using **200** separate images (with Ground Truth Mask and Overlay) to independently evaluate the XAI model and method.
+### Using ConvNeXt_Base on Brain Stroke Dataset
 
-* **Data Split:**
+```bash
+# 1. Optimize alpha parameter
+python src/pipelines/optimize_alpha.py \
+  --config configs/datasets/brain_stroke.yaml \
+  --model_config configs/model.yaml
 
-* **Ratio:** 80% Training / 20% Validation.
+# 2. Evaluate SHAM with all 5 metrics
+python src/pipelines/evaluate_sham.py \
+  --config configs/datasets/brain_stroke.yaml \
+  --model_config configs/model.yaml
+```
 
-* **Augmentation Pipeline:** Use Albumentations with techniques such as HorizontalFlip, Rotate (±15°), ShiftScaleRotate, and RandomScale to correct the imbalance between the Normal and Stroke layers.
+---
 
-## 2. Deep Learning Models & Evaluation
-Tested 10 models, divided into 2 groups:
-* **CNNs:** `ResNet101`, `DenseNet201`, `Inception_v3`, `EfficientNetV2_M`, `ConvNeXt_Base`, `RegNetX_160`.
+## 🧬 SHAM Method
 
-* **Transformers/Hybrids:** `ViT_Base_Patch16`, `Swin_Base_Patch4`, `MaxViT_Tiny`, `VOLO_D1`.
+**SHAM (Shapley-Guided Hybrid Activation Mapping for Explainable Stroke Lesion Localization in Brain CT)**
 
-**Assessment Method:**
+SHAM combines Grad-CAM and SHAP explanations using a weighted non-linear combination:
 
-* The model uses a 3-layer output (Normal, Bleeding, Ischemia), but when evaluating diagnostic performance, the problem is reduced to **Binary Classification (Normal vs. Stroke)**.
+```
+H_SHAM = (α · H_GradCAM^norm + (1 - α) · H_SHAP^norm)^γ
+```
 
-* **Stroke Probability** = $P(Bleeding) + P(Ischemia)$.
+Where:
+- **α (alpha)**: Optimized mixing parameter (typically ~0.7)
+- **γ (gamma)**: Gamma correction factor (0.9) for diffuse lesions
+- **H^norm**: Min-max normalized heatmaps [0, 1]
 
-* **Metrics:** Accuracy, Precision, Recall, F1-Score, AUROC.
+---
 
-**Best Model: ConvNeXt**
-* **Accuracy:** 0.9650
-* **Precision:** 0.9846
-* **Recall:** 0.9143
-* **F1-Score:** 0.9481
-* **AUROC:** 0.9855
+## 📊 Datasets
 
-## 3. Training Pipeline
-* ​​**Loss Function:** `CrossEntropyLoss`.
+### 1. Brain Stroke CT Dataset (PubMed)
+- **Source**: [PubMed Article](https://pubmed.ncbi.nlm.nih.gov/35943079/)
+- **Total**: 6,650 CT scans
+- **Classes**: Normal (4,427), Bleeding (1,093), Ischemia (1,130)
+- **Test Set**: 200 images with Ground Truth masks + overlays
 
-* **Optimizer:** `AdamW` (Weight Decay to avoid overfitting).
+### 2. BRISC2025 Dataset
+- **Source**: [Kaggle](https://www.kaggle.com/datasets/briscdataset/brisc2025)
+- **Status**: To be downloaded and integrated
+- **Features**: Brain stroke images with masks
 
-* **Scheduler:** `CosineAnnealingLR`.
+---
 
-* Use `GradScaler` (Automatic Mixed Precision) to optimize speed and memory.
+## 🏆 Best Model: ConvNeXt_Base
 
-## 4. Explainable AI (XAI) - Grad-SHAP
-**Calculation Formula:**
-$$H_{GradSHAP} = \left( \alpha \cdot H_{GradCAM}^{norm} + (1 - \alpha) \cdot H_{SHAP}^{norm} \right)^{0.9}$$
+**Performance on Brain Stroke Dataset:**
+- **Accuracy**: 96.50%
+- **Precision**: 98.46%
+- **Recall**: 91.43%
+- **F1-Score**: 94.81%
+- **AUROC**: 98.55%
 
-*Where:*
+---
 
-* $H^{norm}$: Heatmap normalized to [0, 1]. For SHAP, only positive contributions are retained.
+## 📏 XAI Evaluation Metrics
 
-* **$\alpha$ (Alpha):** Optimization weight to balance Grad-CAM and SHAP. The $\alpha$ value is found in the range [0, 1] to maximize coverage (IoU).
+1. **IoU (Intersection over Union)**: Localization accuracy
+2. **Pointing Game**: Max activation hit rate
+3. **Faithfulness Correlation**: Attribution reliability
+4. **Insertion & Deletion AUC**: Pixel importance ranking
+5. **Focus Score**: Attention concentration on lesions
 
-* **Exponent 0.9 (Gamma Correction):** Is a non-linear enhancement factor.
+---
 
-* *Why use 0.9?* Brain lesions are often widespread and have blurred edges. The exponent $0.9$ helps "pull" heatmap values ​​at the edges higher, expanding the heatmap coverage to better match the actual lesion, avoiding the heatmap focusing on a single peak point.
+## 📁 Project Structure
 
-## 5. Explainability Metrics (XAI Metrics)
-A quantitative system for evaluating the quality of explanatory heatmaps is based on 5 metrics:
+```
+SHAM/
+├── configs/              # Dataset and model configurations
+├── datasets/             # Brain Stroke & BRISC2025 datasets
+├── src/                  # Source code
+│   ├── core/            # Model, data loader, SHAM algorithm
+│   ├── metrics/         # 5 XAI metrics
+│   ├── utils/           # Visualization, I/O utilities
+│   └── pipelines/       # Training & evaluation scripts
+├── weights/              # Model weights (ConvNeXt_Base)
+├── results/              # Experiment results per dataset
+└── scripts/              # Automation scripts
+```
 
-1. **Localization - IoU (Intersection over Union):**
+---
 
-* Measures the degree of agreement between the (binaryized) heatmap region and the Ground Truth Mask of the test set.
+## 🚀 Workflows
 
-* *Comparison:* Directly compare the IoU performance of **Grad-SHAP** with the two component methods, **Grad-CAM** and **SHAP**, individually to demonstrate improvement.
+### Train ConvNeXt_Base on New Dataset
 
-2. **Pointing Game (Hit Rate):**
+```bash
+python src/pipelines/train.py \
+  --config configs/datasets/brisc2025.yaml \
+  --model_config configs/model.yaml \
+  --epochs 50
+```
 
-* Check if the most important pixel (Max activation) is within the affected area.
+### Optimize SHAM Alpha Parameter
 
-* Sensitivity Analysis:* Perform evaluations with different tolerance radii (**1, 5, 10, 20 pixels**) for each method (Grad-CAM, SHAP, Grad-SHAP) to assess the sensitivity and stability of the localization.
+```bash
+python src/pipelines/optimize_alpha.py \
+  --config configs/datasets/brain_stroke.yaml \
+  --num_images 50
+```
 
-3. **Faithfulness Correlation:**
+### Full Evaluation (All 5 Metrics)
 
-* Measure the correlation between the pixel attribution score and the change in the model's predicted probability when masking that pixel.
+```bash
+python src/pipelines/evaluate_sham.py \
+  --config configs/datasets/brain_stroke.yaml \
+  --output_dir results/brain_stroke/convnext_base/sham_metrics
+```
 
-4. **Insertion & Deletion AUC:**
+### Cross-Dataset Comparison
 
-* **Insertion AUC:** The area under the curve when gradually adding important pixels to the background image (higher is better).
+```bash
+python scripts/generate_comparison_report.py \
+  --datasets brain_stroke brisc2025
+```
 
-* **Deletion AUC:** The area under the curve when gradually removing important pixels from the original image (lower is better).
+---
 
-5. **Focus Score:**
+## 📦 Installation
 
-* Uses a mosaic (2x2) image stitching technique consisting of stroke and normal images.
+```bash
+# Create virtual environment
+python3 -m venv .venv
+source .venv/bin/activate  # On Linux/Mac
 
-* Measures the ratio of heatmap energy focused on disease-containing cells (Stroke patches) compared to background cells (Normal patches).
+# Install dependencies
+pip install -r requirements.txt
+
+# Or use uv (faster)
+uv sync
+```
+
+### Dependencies
+
+- PyTorch >= 2.0
+- timm (models)
+- pytorch-grad-cam
+- shap
+- albumentations
+- opencv-python
+- matplotlib, pandas, numpy, scikit-learn
+- PyYAML (for configs)
+
+---
+
+## 📖 Documentation
+
+- **[formulas.md](formulas.md)**: Mathematical formulas for SHAM and metrics
+- **[configs/README.md](configs/README.md)**: Configuration file guide
+- **[datasets/README.md](datasets/README.md)**: Dataset setup instructions
+
+---
+
+## 🔬 Research
+
+**Method**: SHAM (Shapley-Guided Hybrid Activation Mapping)
+
+**Key Features**:
+- Combines complementary strengths of Grad-CAM (localization) and SHAP (fine-grained attribution)
+- Data-driven alpha optimization via IoU maximization
+- Gamma correction (^0.9) for diffuse stroke lesions
+- Comprehensive 5-metric evaluation framework
+
+**Advantages over Grad-CAM/SHAP alone**:
+- ✅ Better IoU scores on stroke localization
+- ✅ Higher pointing game accuracy
+- ✅ More faithful attributions
+- ✅ Balanced coverage and precision
+
+---
+
+## 📝 Citation
+
+If you use SHAM in your research, please cite:
+
+```bibtex
+@article{sham2025,
+  title={SHAM: Shapley-Guided Hybrid Activation Mapping for Explainable Stroke Lesion Localization in Brain CT},
+  author={Your Name},
+  journal={TBD},
+  year={2025}
+}
+```
+
+---
+
+## 📧 Contact
+
+For questions or collaborations, please open an issue or contact [your email].
+
+---
+
+## 🗂️ Legacy Note
+
+This project was previously named "Grad-SHAP". All code and documentation have been updated to "SHAM" (Shapley-Guided Hybrid Activation Mapping) for clarity and publication.

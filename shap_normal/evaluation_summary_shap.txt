@@ -1,9 +1,0 @@
-SHAP Evaluation Results
-Model: convnext_base
-Label: Normal
-Processed: 70
-Min Confidence: 0.6
-
-Faithfulness: 0.6826 ± 0.1707
-Score Fidelity: 0.9731 ± 0.0574
-Decision Fidelity: 0.9865 ± 0.0392

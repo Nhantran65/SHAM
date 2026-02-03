@@ -25,7 +25,8 @@ import argparse
 from pathlib import Path
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+import cv2
+from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 
 # Add src to path
@@ -43,16 +44,42 @@ from src.utils.preprocessing import get_default_transforms
 from src.utils.visualization import save_composite_visualization, denormalize_image
 
 
+class GenericEvalDataset(Dataset):
+    """Dataset wrapper for evaluation that supports both PNG and JPG formats."""
+    
+    def __init__(self, image_paths, transforms):
+        self.image_paths = image_paths
+        self.transforms = transforms
+    
+    def __len__(self):
+        return len(self.image_paths)
+    
+    def __getitem__(self, idx):
+        img_path = self.image_paths[idx]
+        image = cv2.imread(img_path, cv2.IMREAD_COLOR)
+        
+        if image is None:
+            raise ValueError(f"Failed to load image: {img_path}")
+        
+        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        img_tensor = self.transforms(image)
+        
+        return img_tensor, 0  # Label unused in evaluation
+
+
 def main():
     parser = argparse.ArgumentParser(description='SHAM Comprehensive Evaluation')
     parser.add_argument('--dataset_config', type=str, required=True)
     parser.add_argument('--model_config', type=str, required=True)
     parser.add_argument('--alpha', type=float, default=None,
-                       help='Alpha value for SHAM (default: from model config)')
-    parser.add_argument('--num_images', type=int, default=50)
+                       help='Alpha value for SHAM. If not set, uses optimal alpha from model config')
+    parser.add_argument('--num_images', type=int, default=50,
+                       help='Number of test images to evaluate (default: 50)')
     parser.add_argument('--output_dir', type=str, default=None)
     parser.add_argument('--save_visualizations', action='store_true',
                        help='Save visualization images')
+    parser.add_argument('--expensive_metric_rate', type=int, default=10,
+                       help='Compute Faithfulness/Insertion-Deletion every N samples (default: 10)')
     
     args = parser.parse_args()
     
@@ -90,7 +117,17 @@ def main():
     
     # Load model
     print("[STEP 1] Loading model...")
-    weights_path = model_config['weights']['brain_stroke_best']
+    dataset_name = dataset_config['name']
+    weights_path = model_config['weights'].get(f'{dataset_name}_best')
+    
+    if not weights_path:
+        raise ValueError(
+            f"No weights found for dataset '{dataset_name}'. "
+            f"Available: {list(model_config['weights'].keys())}"
+        )
+    
+    print(f"[INFO] Using weights: {weights_path}")
+    
     model = load_model(
         model_name=model_config['model_name'],
         num_classes=dataset_config['num_classes'],
@@ -103,23 +140,42 @@ def main():
     print("[STEP 2] Loading test data...")
     transform = get_default_transforms(image_size=224)
     
-    test_data_path = Path(dataset_config['external_test_path'])
-    test_images_dir = test_data_path / 'images'
-    test_masks_dir = test_data_path / 'masks'
+    test_images, test_mask_paths = [], []
     
-    test_image_paths = sorted(test_images_dir.glob('*.png'))[:args.num_images]
-    test_images, test_labels, test_mask_paths = [], [], []
+    if dataset_name == 'brisc2025':
+        seg_path = Path(dataset_config['segmentation_path'])
+        test_images_dir = seg_path / 'test' / 'images'
+        test_masks_dir = seg_path / 'test' / 'masks'
+        image_pattern = '*.jpg'
+        
+        print(f"[INFO] Loading BRISC2025 from: {test_images_dir}")
+    else:
+        test_data_path = Path(dataset_config['external_test_path'])
+        test_images_dir = test_data_path / 'images'
+        test_masks_dir = test_data_path / 'masks'
+        image_pattern = '*.png'
+        
+        print(f"[INFO] Loading Brain Stroke from: {test_images_dir}")
+    
+    test_image_paths = sorted(test_images_dir.glob(image_pattern))
+    
+    # Shuffle for BRISC2025 to ensure class diversity (files are sorted by class: gl -> me -> pi)
+    if dataset_name == 'brisc2025':
+        import random
+        random.seed(42)
+        random.shuffle(test_image_paths)
+    
+    test_image_paths = test_image_paths[:args.num_images]
     
     for img_path in test_image_paths:
-        mask_path = test_masks_dir / f"{img_path.stem}.png"
+        mask_path = test_masks_dir / f"{img_path.stem}.png"  # Masks always PNG
         if mask_path.exists():
             test_images.append(str(img_path))
-            test_labels.append(1)
             test_mask_paths.append(str(mask_path))
     
     print(f"[INFO] Loaded {len(test_images)} test images")
     
-    test_dataset = StrokeCTDataset(test_images, test_labels, transform=transform)
+    test_dataset = GenericEvalDataset(test_images, transform)
     test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False)
     
     # Initialize SHAP
@@ -127,7 +183,14 @@ def main():
     background_data = torch.stack([test_dataset[i][0] for i in range(min(16, len(test_dataset)))])
     explainer = create_sham_explainer(model, background_data.to(device), device)
     
-    # Storage for results
+    # Determine normal class based on dataset
+    if dataset_name == 'brisc2025':
+        normal_class = 3  # no_tumor
+        print(f"[INFO] Skipping class 3 (no_tumor) predictions")
+    else:
+        normal_class = 0  # Normal
+        print(f"[INFO] Skipping class 0 (Normal) predictions")
+    
     results = []
     
     print(f"\n[STEP 4] Evaluating {len(test_images)} images...")
@@ -145,7 +208,7 @@ def main():
             probs = torch.softmax(outputs, dim=1)
             pred_class = probs.argmax(dim=1).item()
         
-        if pred_class == 0:  # Skip normal
+        if pred_class == normal_class:  # Skip normal/no_tumor
             continue
         
         # Load mask
@@ -174,16 +237,16 @@ def main():
         hit_shap = pointing_game_evaluation(heatmap_s, gt_mask, tolerance_radius=5)
         hit_sham = pointing_game_evaluation(heatmap_sham, gt_mask, tolerance_radius=5)
         
-        # Metric 3: Faithfulness (sample a few)
-        if idx % 10 == 0:  # Expensive, only compute for subset
+        # Metric 3: Faithfulness (expensive, configurable sampling)
+        if idx % args.expensive_metric_rate == 0:
             faith_gc = faithfulness_correlation(model, image_tensor, heatmap_gc, pred_class, num_samples=50, device=str(device))
             faith_shap = faithfulness_correlation(model, image_tensor, heatmap_s, pred_class, num_samples=50, device=str(device))
             faith_sham = faithfulness_correlation(model, image_tensor, heatmap_sham, pred_class, num_samples=50, device=str(device))
         else:
             faith_gc, faith_shap, faith_sham = None, None, None
         
-        # Metric 4: Insertion & Deletion (also expensive, subset)
-        if idx % 10 == 0:
+        # Metric 4: Insertion & Deletion (expensive, configurable sampling)
+        if idx % args.expensive_metric_rate == 0:
             ins_gc, del_gc = insertion_deletion_auc(model, image_tensor, heatmap_gc, pred_class, num_steps=20, device=str(device))
             ins_shap, del_shap = insertion_deletion_auc(model, image_tensor, heatmap_s, pred_class, num_steps=20, device=str(device))
             ins_sham, del_sham = insertion_deletion_auc(model, image_tensor, heatmap_sham, pred_class, num_steps=20, device=str(device))
@@ -244,7 +307,7 @@ def main():
         'sham_hit_rate': np.mean([r['pointing_sham'] for r in results]),
     }
     
-    # Faithfulness (only for computed samples)
+    # Faithfulness
     faith_results = [r for r in results if r['faith_sham'] is not None]
     if faith_results:
         summary['metrics']['faithfulness'] = {

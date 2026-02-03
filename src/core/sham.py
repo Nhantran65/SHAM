@@ -83,8 +83,25 @@ def calculate_shap(
             shap_values = explainer.shap_values(input_for_shap)
         
         # Extract for target class and average across channels
-        shap_for_class = shap_values[0, class_idx, :, :, :]
-        heatmap = np.mean(shap_for_class, axis=2)
+        # Handle both list (one per class) and array returns
+        if isinstance(shap_values, list):
+            # shap_values[class_idx] is usually array of shape (batch, H, W, C)
+            if class_idx >= len(shap_values):
+                print(f"[ERROR] SHAP returned {len(shap_values)} classes, but requested index {class_idx}")
+                return np.zeros((224, 224), dtype=np.float32)
+            shap_for_class = shap_values[class_idx][0] # First sample in batch
+        else:
+            # shap_values is array. Assuming shape (batch, classes, H, W, C) based on previous errors
+            if len(shap_values.shape) >= 2 and class_idx >= shap_values.shape[1]: 
+                 print(f"[ERROR] SHAP array shape {shap_values.shape}, requested index {class_idx} (axis 1)")
+                 return np.zeros((224, 224), dtype=np.float32)
+            shap_for_class = shap_values[0, class_idx]
+        
+        # Handle channel averaging (e.g. if shape is (H, W, C))
+        if shap_for_class.ndim == 3:
+            heatmap = np.mean(shap_for_class, axis=2)
+        else:
+            heatmap = shap_for_class # Assuming 2D already
         
         return heatmap
         

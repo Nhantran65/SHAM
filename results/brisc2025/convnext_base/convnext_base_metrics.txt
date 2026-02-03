@@ -1,0 +1,26 @@
+Evaluation Results for convnext_base on brisc2025
+==================================================
+
+Accuracy: 0.9930
+Precision: 0.9933
+Recall: 0.9937
+F1-Score: 0.9935
+AUROC: 0.9996
+
+Confusion Matrix:
+[[251   0   3   0]
+ [  0 304   1   1]
+ [  0   2 298   0]
+ [  0   0   0 140]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+      glioma       1.00      0.99      0.99       254
+  meningioma       0.99      0.99      0.99       306
+   pituitary       0.99      0.99      0.99       300
+    no_tumor       0.99      1.00      1.00       140
+
+    accuracy                           0.99      1000
+   macro avg       0.99      0.99      0.99      1000
+weighted avg       0.99      0.99      0.99      1000

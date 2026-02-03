@@ -1,0 +1,23 @@
+{
+  "dataset": "brain_stroke",
+  "model": "convnext_base",
+  "alpha": 0.5,
+  "num_images": 3,
+  "metrics": {
+    "iou": {
+      "gradcam_mean": 0.15768215952912523,
+      "shap_mean": 0.006053041505840272,
+      "sham_mean": 0.1612297377835051
+    },
+    "pointing_game": {
+      "gradcam_hit_rate": 0.0,
+      "shap_hit_rate": 0.0,
+      "sham_hit_rate": 0.6666666666666666
+    },
+    "faithfulness": {
+      "gradcam_mean": -0.027322999644090865,
+      "shap_mean": -0.15738146447675416,
+      "sham_mean": 0.1367314118274621
+    }
+  }
+}

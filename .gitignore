@@ -12,3 +12,5 @@ wheels/
 datasets/
 weights/
 archive/
+debug/
+results/training

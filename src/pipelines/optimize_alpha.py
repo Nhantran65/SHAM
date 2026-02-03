@@ -47,7 +47,7 @@ def main():
     parser.add_argument('--num_alphas', type=int, default=21,
                        help='Number of alpha values to test (0 to 1)')
     parser.add_argument('--output_dir', type=str, default=None,
-                       help='Output directory (default: results/{dataset}/convnext_base/alpha_optimization)')
+                       help='Output directory (default: results/{dataset}/alpha_optimization)')
     
     args = parser.parse_args()
     
@@ -58,7 +58,7 @@ def main():
     # Set output directory
     if args.output_dir is None:
         dataset_name = dataset_config['name']
-        args.output_dir = f"results/{dataset_name}/convnext_base/alpha_optimization"
+        args.output_dir = f"results/{dataset_name}/sham_optimization"
     
     output_dir = create_output_directory(args.output_dir)
     
@@ -75,7 +75,12 @@ def main():
     
     # Load model
     print("\n[STEP 1] Loading model...")
-    weights_path = model_config['weights']['brain_stroke_best']  # Use brain_stroke for now
+    dataset_name = dataset_config['name']
+    weights_path = model_config['weights'].get(f'{dataset_name}_best')
+    
+    if not weights_path:
+        print(f"[WARNING] No specific weights found for {dataset_name}. Using current weights structure.")
+    
     model = load_model(
         model_name=model_config['model_name'],
         num_classes=dataset_config['num_classes'],
@@ -89,36 +94,88 @@ def main():
     print("\n[STEP 2] Loading test data...")
     transform = get_default_transforms(image_size=224)
     
-    # Load test images with masks
-    test_data_path = Path(dataset_config['external_test_path'])
-    test_images_dir = test_data_path / 'images'
-    test_masks_dir = test_data_path / 'masks'
-    
-    # Get list of test images with masks
-    test_image_paths = sorted(test_images_dir.glob('*.png'))[:args.num_images]
-    
     test_images = []
     test_labels = []
     test_mask_paths = []
     
-    for img_path in test_image_paths:
-        image_id = img_path.stem
-        mask_path = test_masks_dir / f"{image_id}.png"
+    if dataset_name == 'brisc2025':
+        # Segmentation path: datasets/brisc2025/segmentation_task
+        seg_path = Path(dataset_config['segmentation_path'])
+        images_dir = seg_path / 'test' / 'images'
+        masks_dir = seg_path / 'test' / 'masks'
         
-        if mask_path.exists():
-            test_images.append(str(img_path))
-            test_labels.append(1)  # Stroke = 1
-            test_mask_paths.append(str(mask_path))
+        import random
+        # Get all jpg files
+        all_files = sorted(list(images_dir.glob('*.jpg')))
+        
+        # Shuffle to ensure mix of classes (gl, me, pi) since files are sorted by class
+        random.seed(42)
+        random.shuffle(all_files)
+        
+        image_files = all_files[:args.num_images]
+        
+        for img_path in image_files:
+            img_id = img_path.stem
+            mask_path = masks_dir / f"{img_id}.png"
+            
+            if mask_path.exists():
+                test_images.append(str(img_path))
+                test_mask_paths.append(str(mask_path))
+                
+                test_labels.append(-1)
+                
+        print(f"[INFO] Loaded {len(test_images)} images from BRISC2025 segmentation task")
+
+    else:
+        # Brain Stroke Loading
+        test_data_path = Path(dataset_config['external_test_path'])
+        test_images_dir = test_data_path / 'images'
+        test_masks_dir = test_data_path / 'masks'
+        
+        test_image_paths = sorted(test_images_dir.glob('*.png'))[:args.num_images]
+        
+        for img_path in test_image_paths:
+            image_id = img_path.stem
+            mask_path = test_masks_dir / f"{image_id}.png"
+            
+            if mask_path.exists():
+                test_images.append(str(img_path))
+                test_labels.append(1)  # Stroke = 1
+                test_mask_paths.append(str(mask_path))
+        
+        print(f"[INFO] Loaded {len(test_images)} images from Brain Stroke dataset")
+            
+    # Generic Dataset Wrapper
+    from torch.utils.data import Dataset
+    import cv2
     
-    print(f"[INFO] Found {len(test_images)} test images with masks")
-    
-    test_dataset = StrokeCTDataset(test_images, test_labels, transform=transform)
-    test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False, num_workers=4)
+    class GenericEvalDataset(Dataset):
+        def __init__(self, image_paths, transforms):
+            self.image_paths = image_paths
+            self.transforms = transforms
+            
+        def __len__(self):
+            return len(self.image_paths)
+            
+        def __getitem__(self, idx):
+            img_path = self.image_paths[idx]
+            image = cv2.imread(img_path, cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError(f"Failed to load image: {img_path}")
+                
+            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            
+            img_tensor = self.transforms(image)
+            
+            return img_tensor, 0
+            
+    test_dataset = GenericEvalDataset(test_images, transform)
+    test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False, num_workers=16)
     
     # Initialize SHAP explainer
     print("\n[STEP 3] Initializing SHAP explainer...")
     # Use a few test images as background
-    background_data = torch.stack([test_dataset[i][0] for i in range(min(16, len(test_dataset)))])
+    background_data = torch.stack([test_dataset[i][0] for i in range(min(8, len(test_dataset)))])
     background_data = background_data.to(device)
     
     explainer = create_sham_explainer(model, background_data, device)
@@ -133,6 +190,14 @@ def main():
     # Main optimization loop
     print(f"\n[STEP 4] Processing {len(test_images)} images...")
     
+    # Define normal class index based on dataset
+    if dataset_name == 'brisc2025':
+        normal_class = 3 # no_tumor
+    else:
+        normal_class = 0 # Normal (brain_stroke)
+        
+    print(f"[INFO] Skipping class {normal_class} (Normal/No Tumor)")
+    
     for idx, ((image_tensor, label), mask_path) in enumerate(tqdm(
         zip(test_loader, test_mask_paths),
         total=len(test_mask_paths),
@@ -140,22 +205,21 @@ def main():
     )):
         image_tensor = image_tensor.to(device)
         
-        # Get model prediction
         with torch.no_grad():
             outputs = model(image_tensor)
             probs = torch.softmax(outputs, dim=1)
             pred_class = probs.argmax(dim=1).item()
         
         # Skip if predicted as Normal
-        if pred_class == 0:
+        if pred_class == normal_class:
             continue
-        
+            
         # Load ground truth mask
         gt_mask = load_ground_truth_mask(mask_path)
         if gt_mask is None:
             continue
         
-        # Calculate raw heatmaps ONCE
+        # Calculate raw heatmaps
         heatmap_gc, heatmap_s = calculate_raw_heatmaps(
             model, explainer, image_tensor, pred_class, target_layer, device
         )

@@ -4,8 +4,8 @@ description: "ConvNeXt Base - Best performing model for stroke classification"
 # Model architecture
 architecture: convnext_base
 pretrained: true
-pretrained_source: "timm"  # Using timm library
-num_classes: 3
+pretrained_source: "timm"
+# num_classes is determined by dataset config
 
 # Model configuration
 input_size: 224
@@ -32,7 +32,6 @@ training:
   
   # Loss function
   loss_function: "CrossEntropyLoss"
-  use_class_weights: true
   
   # Mixed precision training
   use_amp: true  # Automatic Mixed Precision
@@ -54,14 +53,6 @@ fine_tuning:
 gradcam:
   target_layer: "features.7.2"  # Last conv layer for ConvNeXt
   use_cuda: true
-
-# Model performance (Brain Stroke Dataset)
-performance_brain_stroke:
-  accuracy: 0.9650
-  precision: 0.9846
-  recall: 0.9143
-  f1_score: 0.9481
-  auroc: 0.9855
 
 # Weights paths
 weights:

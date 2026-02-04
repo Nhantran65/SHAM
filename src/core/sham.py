@@ -85,23 +85,44 @@ def calculate_shap(
         # Extract for target class and average across channels
         # Handle both list (one per class) and array returns
         if isinstance(shap_values, list):
-            # shap_values[class_idx] is usually array of shape (batch, H, W, C)
+            # shap_values[class_idx] is usually array of shape (batch, C, H, W) or (batch, H, W, C)
             if class_idx >= len(shap_values):
                 print(f"[ERROR] SHAP returned {len(shap_values)} classes, but requested index {class_idx}")
                 return np.zeros((224, 224), dtype=np.float32)
             shap_for_class = shap_values[class_idx][0] # First sample in batch
+            
+            # Handle channel averaging if needed
+            if shap_for_class.ndim == 3:
+                # Determine channel dim (usually min dim or 3/1)
+                if shap_for_class.shape[0] in [1, 3]: # (C, H, W)
+                    heatmap = np.mean(shap_for_class, axis=0)
+                else: # (H, W, C)
+                    heatmap = np.mean(shap_for_class, axis=2)
+            else:
+                heatmap = shap_for_class
+
         else:
-            # shap_values is array. Assuming shape (batch, classes, H, W, C) based on previous errors
-            if len(shap_values.shape) >= 2 and class_idx >= shap_values.shape[1]: 
-                 print(f"[ERROR] SHAP array shape {shap_values.shape}, requested index {class_idx} (axis 1)")
-                 return np.zeros((224, 224), dtype=np.float32)
-            shap_for_class = shap_values[0, class_idx]
-        
-        # Handle channel averaging (e.g. if shape is (H, W, C))
-        if shap_for_class.ndim == 3:
-            heatmap = np.mean(shap_for_class, axis=2)
-        else:
-            heatmap = shap_for_class # Assuming 2D already
+            # shap_values is array. 
+            # Common shape for image inputs: (batch, channels, H, W, classes)
+            if shap_values.ndim == 5:
+                # Assuming (Batch, Channels, H, W, Classes) based on error (1, 3, 224, 224, 4)
+                if class_idx >= shap_values.shape[4]:
+                    print(f"[ERROR] SHAP array shape {shap_values.shape}, requested index {class_idx} (axis 4)")
+                    return np.zeros((224, 224), dtype=np.float32)
+                    
+                shap_for_class = shap_values[0, :, :, :, class_idx] # (C, H, W)
+                heatmap = np.mean(shap_for_class, axis=0) # Average over channels
+                
+            else:
+                 # Fallback/Legacy handling
+                 if len(shap_values.shape) >= 2 and class_idx >= shap_values.shape[1]: 
+                      print(f"[ERROR] SHAP array shape {shap_values.shape}, requested index {class_idx} (axis 1)")
+                      return np.zeros((224, 224), dtype=np.float32)
+                 shap_for_class = shap_values[0, class_idx]
+                 if shap_for_class.ndim == 3:
+                    heatmap = np.mean(shap_for_class, axis=2)
+                 else:
+                    heatmap = shap_for_class
         
         return heatmap
         

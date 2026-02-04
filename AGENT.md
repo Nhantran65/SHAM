@@ -1,7 +1,7 @@
 # SHAM Project Context for Agents
 
 > **File Status**: Active / Living Document
-> **Last Update**: 2026-02-03 (Post-BRISC2025 Evaluation)
+> **Last Update**: 2026-02-04 (Post-Fidelity & Insertion/Deletion Evaluation)
 > **Purpose**: Provides critical context, architecture, and workflow for AI agents working on this project.
 
 ## 1. Project Overview
@@ -70,12 +70,18 @@ uv run python tests/run_tests.py
 *   **Scripts**: 
     - `src/pipelines/metrics/pointing_game_sham.py` - Pointing Game metric
     - `src/pipelines/metrics/evaluate_focus_score_brisc.py` - Focus Score metric
+    - `src/pipelines/metrics/evaluate_fidelity_brisc.py` - Faithfulness & Fidelity metrics
+    - `src/pipelines/metrics/evaluate_insertion_deletion_brisc.py` - Insertion/Deletion AUC
+    - `src/pipelines/metrics/compare_xai_methods.py` - Cross-method comparison
 *   **Metrics**:
     1.  **IoU**: Intersection over Union (Localization accuracy).
     2.  **Pointing Game**: Hit/Miss on lesion.
     3.  **Focus Score**: Energy concentration in lesion.
-    4.  **Faithfulness**: Correlation with model drop.
-    5.  **Insertion/Deletion**: AUC scores.
+    4.  **Faithfulness**: Correlation between attribution and model output change.
+    5.  **Score Fidelity (AUC)**: Probability preservation when masking.
+    6.  **Decision Fidelity (AUC)**: Classification label preservation when masking.
+    7.  **Insertion AUC**: Probability increase as important features added.
+    8.  **Deletion AUC**: Probability decrease as important features removed.
 
 ## 5. Current Status
 
@@ -108,15 +114,40 @@ uv run python tests/run_tests.py
 - SHAP shows poor performance on `no_tumor` class (0.0000) due to model output quirks
 - Pituitary class shows lower Focus Score (~0.86-0.87) compared to other tumor types
 
+#### Faithfulness & Fidelity (83 images, all classes)
+| Metric | Grad-CAM | SHAP | SHAM |
+|--------|----------|------|------|
+| **Faithfulness** (Spearman) | 0.692 ± 0.296 | 0.703 ± 0.294 | 0.700 ± 0.286 |
+| **Score Fidelity** (AUC) | 0.834 ± 0.261 | **0.981 ± 0.051** | 0.842 ± 0.251 |
+| **Decision Fidelity** (AUC) | 0.842 ± 0.262 | **0.983 ± 0.048** | 0.852 ± 0.252 |
+
+**Key Findings**:
+- All methods show good faithfulness correlation (~0.69-0.70)
+- SHAP excels in fidelity metrics (>0.98), while GradCAM/SHAM show good but lower fidelity (~0.84)
+- ~10% outlier images with very low fidelity (<0.5) cause high variance in GradCAM/SHAM
+- Higher variance for BRISC2025 (4-class, diverse tumors) vs Brain Stroke (focused lesions)
+
+#### Insertion/Deletion AUC (83 images, cleaned outliers)
+| Metric | Grad-CAM | SHAP | SHAM |
+|--------|----------|------|------|
+| **Insertion AUC** (↑ better) | 0.843 ± 0.117 | **0.870 ± 0.125** | 0.849 ± 0.114 |
+| **Deletion AUC** (↓ better) | 0.415 ± 0.218 | **0.331 ± 0.221** | 0.408 ± 0.211 |
+
+**Key Findings**:
+- SHAP shows best performance in both metrics (highest insertion, lowest deletion)
+- SHAM performs between GradCAM and SHAP, as expected from hybrid approach
+- All methods benefit from relative probability scaling for fair comparison
+
 ### Testing
 - **Status**: 100% Pass (26/26 tests)
 - **Coverage**: Core logic, metrics, and pipeline integration
 
 ## 6. Next Tasks
-1.  ✅ **BRISC2025 Evaluation**: Completed (Pointing Game + Focus Score)
-2.  **Cross-Dataset Analysis**: Compare Brain Stroke (CT) vs BRISC2025 (MRI) results
-3.  **Paper Preparation**: Compile results for publication
-4.  **Additional Metrics**: Faithfulness, Insertion/Deletion (if needed)
+1.  ✅ **BRISC2025 Evaluation**: Completed (All metrics: Pointing Game, Focus Score, Faithfulness, Fidelity, Insertion/Deletion)
+2.  **Cross-Dataset Analysis**: Compare Brain Stroke (CT) vs BRISC2025 (MRI) results systematically
+3.  **Paper Preparation**: Compile comprehensive results for publication
+4.  **Statistical Analysis**: Significance tests between methods
+5.  **Visualization**: Generate publication-ready figures
 
 ## 7. Important Notes for Agents
 - **Path Handling**: Use `PROJECT_ROOT` relative paths. Do not hardcode absolute paths.
@@ -127,3 +158,12 @@ uv run python tests/run_tests.py
     - IoU handles cases where heatmap is constant (returns 0.0 or 1.0 depending on threshold)
     - Focus Score evaluates attention concentration via mosaic images (2 targets + 2 noise)
     - Pointing Game uses tolerance radius (10px standard) for hit detection
+    - Faithfulness uses patch-based perturbation (14×14 grid) with logit-based evaluation
+    - Fidelity uses soft masking with blur baseline for stability
+    - Insertion/Deletion uses relative probability scaling (`prob / original_score`) for fair comparison
+- **Critical Bug Fixes (Feb 4, 2026)**:
+    - Fixed SHAP shape handling for 5D arrays in `src/core/sham.py`
+    - Fixed denoising threshold to use relative (0.1 × max) instead of absolute (0.1)
+    - Added relative probability scaling for Insertion/Deletion AUC
+    - Changed confidence threshold from 0.5 to 0.6 for consistency
+    - Fixed NumPy compatibility (use `trapz` instead of `trapezoid` for older versions)

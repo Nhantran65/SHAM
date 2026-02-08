@@ -36,43 +36,57 @@ from src.core.sham import create_sham_explainer, calculate_raw_heatmaps, calcula
 from src.utils.io_utils import load_config
 from src.utils.preprocessing import get_default_transforms
 
-def load_brisc_test_images(dataset_config, num_per_class=17):
-    """Load test images balanced across classes."""
+def load_brisc_test_images(dataset_config, num_per_class=17, eval_class='all'):
+    """Load test images balanced across classes or filtered by specific class.
+    
+    Args:
+        dataset_config: Dataset configuration dict
+        num_per_class: Number of images per class to sample
+        eval_class: 'all', 'glioma', 'meningioma', 'pituitary', or 'no_tumor'
+    """
     seg_path = Path(dataset_config['segmentation_path'])
     test_images_dir = seg_path / 'test' / 'images'
     
-    classes = ['glioma', 'meningioma', 'pituitary', 'no_tumor']
+    all_classes = ['glioma', 'meningioma', 'pituitary', 'no_tumor']
+    
+    # Determine which classes to load based on eval_class
+    if eval_class == 'all':
+        target_classes = all_classes
+    else:
+        target_classes = [eval_class]
+    
     image_list = []
+    class_groups = {c: [] for c in target_classes}
     
     # Load tumor images
-    class_groups = {c: [] for c in classes}
-    
     for img_path in sorted(test_images_dir.glob('*.jpg')):
         fname = img_path.name
         for cls_name in ['glioma', 'meningioma', 'pituitary']:
-            code = cls_name[:2]
-            if f"_{code}_" in fname:
-                class_groups[cls_name].append(str(img_path))
-                break
+            if cls_name in target_classes:
+                code = cls_name[:2]
+                if f"_{code}_" in fname:
+                    class_groups[cls_name].append(str(img_path))
+                    break
+                    
+    # Load no_tumor images if needed
+    if 'no_tumor' in target_classes:
+        base_dir = seg_path.parent
+        class_test_dir = base_dir / 'classification_task' / 'test' / 'no_tumor'
+        if class_test_dir.exists():
+            for img_path in sorted(class_test_dir.glob('*.jpg')):
+                class_groups['no_tumor'].append(str(img_path))
                 
-    # Load no_tumor images
-    base_dir = seg_path.parent
-    class_test_dir = base_dir / 'classification_task' / 'test' / 'no_tumor'
-    if class_test_dir.exists():
-        for img_path in sorted(class_test_dir.glob('*.jpg')):
-            class_groups['no_tumor'].append(str(img_path))
-            
     # Sample balanced set
     final_images = []
-    print(f"[INFO] Sampling ~{num_per_class} images per class:")
-    for cls in classes:
+    print(f"[INFO] Sampling ~{num_per_class} images per class (eval_class={eval_class}):")
+    for cls in target_classes:
         avail = len(class_groups[cls])
         count = min(avail, num_per_class)
         sampled = random.sample(class_groups[cls], count)
         final_images.extend([(p, cls) for p in sampled])
         print(f"  - {cls}: {count}/{avail}")
         
-    return final_images, classes
+    return final_images, target_classes
 
 def load_and_prepare_image(image_path, transform, device):
     image = cv2.imread(image_path)
@@ -237,7 +251,11 @@ def main():
     parser.add_argument("--model_config", default="configs/model.yaml")
     parser.add_argument("--dataset_config", default="configs/datasets/brisc2025.yaml")
     parser.add_argument("--alpha", type=float, default=0.70)
+    parser.add_argument("--gamma", type=float, default=0.9, help="Gamma correction factor for SHAM (default: 0.9)")
     parser.add_argument("--num_images", type=int, default=65) # Total images (~17 per class)
+    parser.add_argument("--eval_class", type=str, default="all",
+                       choices=['all', 'glioma', 'meningioma', 'pituitary', 'no_tumor'],
+                       help="Which class to evaluate: 'all' or specific class")
     parser.add_argument("--output_dir", default="results/brisc2025/fidelity_faithfulness")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -265,7 +283,13 @@ def main():
     target_layer = get_target_layer(model, model_cfg['model_name'])
     
     # Load Data
-    images, classes = load_brisc_test_images(dataset_cfg, num_per_class=args.num_images // 4 + 1)
+    # Calculate samples per class based on eval_class
+    if args.eval_class == 'all':
+        num_per_class = args.num_images // 4 + 1  # Split evenly across 4 classes
+    else:
+        num_per_class = args.num_images  # Use all num_images for single class
+    
+    images, classes = load_brisc_test_images(dataset_cfg, num_per_class=num_per_class, eval_class=args.eval_class)
     
     # Setup Explainer
     print("[INFO] Initializing SHAP background...")
@@ -291,6 +315,16 @@ def main():
         # Get Model Prediction
         pred_idx, pred_prob, pred_logit = get_model_prediction(model, img_tensor)
         
+        # Skip based on eval_class (similar to brain_stroke filtering)
+        class_names = ['glioma', 'meningioma', 'pituitary', 'no_tumor']
+        predicted_class = class_names[pred_idx]
+        
+        if args.eval_class != 'all':
+            # For specific class evaluation, skip if prediction doesn't match
+            if predicted_class != args.eval_class:
+                continue
+        # For 'all', don't skip based on prediction
+        
         # Skip if low confidence (consistent with brain_stroke evaluation)
         if pred_prob < 0.6: continue
         
@@ -299,7 +333,7 @@ def main():
             gc_hm, shap_hm = calculate_raw_heatmaps(
                 model, shap_explainer, img_tensor, pred_idx, target_layer, device
             )
-            sham_hm = calculate_sham(gc_hm, shap_hm, alpha=args.alpha)
+            sham_hm = calculate_sham(gc_hm, shap_hm, alpha=args.alpha, gamma=args.gamma)
             
             heatmaps = {
                 'gradcam': normalize_heatmap(gc_hm),

@@ -167,3 +167,36 @@ uv run python tests/run_tests.py
     - Added relative probability scaling for Insertion/Deletion AUC
     - Changed confidence threshold from 0.5 to 0.6 for consistency
     - Fixed NumPy compatibility (use `trapz` instead of `trapezoid` for older versions)
+    - Fixed `numpy._core` sum compatibility (use `sum()` method)
+
+#### February 8 Update: Per-Class Fidelity Analysis (BRISC2025)
+
+**1. Infrastructure Updates**:
+- **`evaluate_fidelity_brain_stroke.py`**: Added `--eval_label` (Normal/Stroke/All) to match legacy script.
+- **`evaluate_fidelity_brisc.py`**: Added `--eval_class` (Glioma/Meningioma/Pituitary/No_tumor), `--gamma` (default 0.9), and per-class sampling logic.
+- **Output Organization**: Structured into `average_all_classes/`, `per_class/` (Gamma=0.9), and `per_class_no_gamma/` (Gamma=1.0).
+
+**2. Table IV Equivalent (Consolidated Results)**:
+| Class / Metric | Grad-CAM | SHAM (No γ) | SHAM (γ=0.9) | SHAP |
+|:---|:---:|:---:|:---:|:---:|
+| **GLIOMA** |||||
+| Score Fidelity | 0.846 | 0.857 | 0.854 | **0.999** |
+| Decision Fidelity | 0.859 | 0.868 | 0.865 | **1.000** |
+| Faithfulness | 0.366 | 0.373 | 0.372 | **0.392** |
+| **MENINGIOMA** |||||
+| Score Fidelity | **0.999** | **0.999** | **0.999** | **1.000** |
+| Decision Fidelity | **0.999** | **0.999** | **0.999** | **1.000** |
+| Faithfulness | 0.718 | **0.728** | 0.725 | 0.663 |
+| **PITUITARY** |||||
+| Score Fidelity | 0.604 | 0.605 | 0.604 | **0.950** |
+| Decision Fidelity | 0.619 | 0.614 | 0.614 | **0.955** |
+| Faithfulness | **0.903** | 0.902 | **0.904** | **0.907** |
+| **NO_TUMOR** |||||
+| Score Fidelity | 0.962 | 0.965 | 0.965 | **0.998** |
+| Decision Fidelity | 0.968 | 0.973 | 0.973 | **0.998** |
+| Faithfulness | 0.814 | 0.815 | 0.815 | **0.840** |
+
+**3. Key Insights (vs Brain Stroke)**:
+- **SHAP Dominance**: SHAP achieves near-perfect Fidelity (~1.0) on Glioma/Pituitary, far outperforming Gradient methods.
+- **Gamma Impact**: Negligible on BRISC (~0.003 difference). "No Gamma" (1.0) is slightly better for Meningioma Faithfulness.
+- **Class Variability**: Faithfulness varies wildly (Pituitary 0.90 vs Glioma 0.37), indicating Glioma decision logic is much harder to explain.

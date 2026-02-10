@@ -29,7 +29,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.core.data_loader import get_dataloaders
-from src.core.brisc2025_loader import get_brisc2025_dataloaders, load_dataset_config
+from src.core.brisc2025_loader import get_brisc2025_dataloaders
+from src.core.isles2022_loader import get_isles2022_stratified_dataloaders
 from src.core.model import load_model_from_config
 from src.utils.io_utils import load_config, create_output_directory
 
@@ -80,6 +81,31 @@ def plot_roc_curver(y_test, y_score, num_classes, class_names, output_path):
     """
     Plot and save ROC curve for multi-class.
     """
+    # Binary case: plot ROC for positive class directly.
+    if num_classes == 2:
+        if y_score.ndim == 2 and y_score.shape[1] >= 2:
+            positive_scores = y_score[:, 1]
+        else:
+            positive_scores = y_score.reshape(-1)
+
+        fpr, tpr, _ = roc_curve(y_test, positive_scores)
+        roc_auc_value = auc(fpr, tpr)
+
+        plt.figure(figsize=(10, 8))
+        positive_label = class_names[1] if len(class_names) > 1 else "positive"
+        plt.plot(fpr, tpr, lw=2, label=f'ROC curve ({positive_label}) area = {roc_auc_value:.2f}')
+        plt.plot([0, 1], [0, 1], 'k--', lw=2)
+        plt.xlim([0.0, 1.0])
+        plt.ylim([0.0, 1.05])
+        plt.xlabel('False Positive Rate')
+        plt.ylabel('True Positive Rate')
+        plt.title('Receiver Operating Characteristic (ROC)')
+        plt.legend(loc="lower right")
+        plt.tight_layout()
+        plt.savefig(output_path)
+        plt.close()
+        return
+
     # Binarize the output
     y_test_bin = label_binarize(y_test, classes=range(num_classes))
     
@@ -118,7 +144,7 @@ def main():
     args = parser.parse_args()
     
     # Load configs
-    dataset_cfg = load_dataset_config(args.dataset_config)
+    dataset_cfg = load_config(args.dataset_config)
     model_cfg = load_config(args.model_config)
     dataset_name = dataset_cfg['name']
     
@@ -140,11 +166,21 @@ def main():
             num_workers=4,
             val_split=0.2
         )
+    elif dataset_name == 'isles2022_stratified':
+        logger.info("Using ISLES2022 stratified dataloader")
+        _, _, test_loader = get_isles2022_stratified_dataloaders(
+            dataset_config_path=args.dataset_config,
+            batch_size=args.batch_size,
+            num_workers=4,
+        )
     else:
         logger.info(f"Using default dataloader for {dataset_name}")
         _, _, test_loader = get_dataloaders(
-            dataset_config_path=args.dataset_config,
-            batch_size=args.batch_size
+            processed_data_path=dataset_cfg['processed_data_path'],
+            external_test_path=dataset_cfg['external_test_path'],
+            batch_size=args.batch_size,
+            image_size=dataset_cfg.get('image_size', 224),
+            num_workers=4,
         )
 
     # Load Model

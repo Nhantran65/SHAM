@@ -9,6 +9,7 @@ dependencies = [
     "grad-cam>=1.5.5",
     "ipykernel>=7.1.0",
     "matplotlib>=3.10.7",
+    "nibabel>=5.3.3",
     "numpy>=2.3.4",
     "opencv-python>=4.11.0.86",
     "pandas>=2.3.3",

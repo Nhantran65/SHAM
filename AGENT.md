@@ -1,7 +1,7 @@
 # SHAM Project Context for Agents
 
 > **File Status**: Active / Living Document
-> **Last Update**: 2026-02-04 (Post-Fidelity & Insertion/Deletion Evaluation)
+> **Last Update**: 2026-02-10 (ISLES2022 Pipeline Promotion & Multi-Seed Validation)
 > **Purpose**: Provides critical context, architecture, and workflow for AI agents working on this project.
 
 ## 1. Project Overview
@@ -200,3 +200,51 @@ uv run python tests/run_tests.py
 - **SHAP Dominance**: SHAP achieves near-perfect Fidelity (~1.0) on Glioma/Pituitary, far outperforming Gradient methods.
 - **Gamma Impact**: Negligible on BRISC (~0.003 difference). "No Gamma" (1.0) is slightly better for Meningioma Faithfulness.
 - **Class Variability**: Faithfulness varies wildly (Pituitary 0.90 vs Glioma 0.37), indicating Glioma decision logic is much harder to explain.
+
+#### February 10 Update: ISLES2022 Benchmark Stabilization & Official Pipeline Integration
+
+**1. Dataset & Checkpoint Decisions**:
+- **Canonical ISLES checkpoint selected**: seed-42 best checkpoint (`isles2022_stratified_best.pth`) is now promoted to:
+  - `weights/convnext_base/isles2022_stratified_best.pth`
+- **Split dataset promoted from debug to official data path**:
+  - `datasets/isles2022_stratified/` (train/val/test with manifests + masks)
+
+**2. Split Strategy Refinement (ISLES2022)**:
+- Updated split generation to reduce distribution shift and slice-position confounding:
+  - Case-level stratification using lesion profile (`has_lesion + pos_rate`)
+  - Brain-normalized relative position (`rel_pos` normalized within `brain_start..brain_end`)
+  - Sampling density increased to `SLICES_PER_VOLUME=16` for more stable per-case representation
+
+**3. Multi-Seed Training Results (ISLES2022)**:
+- Multi-seed experiment run on seeds `[42, 123, 777]`
+- **Mean ± std (test F1)**: `0.6843 ± 0.0704`
+- Important finding: last-epoch checkpoints can outperform val-best on test by chance, but are not reliable for reporting.
+- Reporting policy fixed: use **val-selected best checkpoint** for official metrics and downstream XAI analysis.
+
+**4. Official Codebase Promotion Completed (ISLES-only phase)**:
+- New official split utility module:
+  - `src/utils/isles_dataset_split.py`
+- New official ISLES dataloader:
+  - `src/core/isles2022_loader.py`
+- Official pipeline integration:
+  - `src/pipelines/train.py` now supports `dataset_name == isles2022_stratified`
+  - `src/pipelines/evaluate_model.py` now supports ISLES stratified loader
+- Config integration:
+  - Added `configs/datasets/isles2022_stratified.yaml`
+  - Added model weight key in `configs/model.yaml`:
+    - `isles2022_stratified_best: weights/convnext_base/isles2022_stratified_best.pth`
+
+**5. Evaluation Robustness Fix**:
+- Fixed binary ROC handling in `src/pipelines/evaluate_model.py`
+  - Previous code assumed multiclass binarization and could crash on 2-class datasets.
+
+**6. Smoke Validation Status**:
+- `train.py` and `evaluate_model.py` smoke checks passed with ISLES official config.
+- Official evaluation using promoted seed-42 checkpoint runs end-to-end and writes metrics/plots to `results/`.
+
+**7. Operational Guidance Going Forward**:
+- For ISLES reporting, use:
+  - `weights/convnext_base/isles2022_stratified_best.pth`
+- For papers/technical reports:
+  - show both best-seed result and multi-seed mean±std
+  - avoid reporting metrics from non-selected last-epoch checkpoints.

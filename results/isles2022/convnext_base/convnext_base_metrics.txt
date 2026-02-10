@@ -1,0 +1,22 @@
+Evaluation Results for convnext_base on isles2022_stratified
+==================================================
+
+Accuracy: 0.7623
+Precision: 0.7603
+Recall: 0.7615
+F1-Score: 0.7608
+AUROC: 0.8346
+
+Confusion Matrix:
+[[76 25]
+ [28 94]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+    negative       0.73      0.75      0.74       101
+    positive       0.79      0.77      0.78       122
+
+    accuracy                           0.76       223
+   macro avg       0.76      0.76      0.76       223
+weighted avg       0.76      0.76      0.76       223

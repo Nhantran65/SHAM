@@ -34,7 +34,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.core.data_loader import get_dataloaders
-from src.core.brisc2025_loader import get_brisc2025_dataloaders, load_dataset_config 
+from src.core.brisc2025_loader import get_brisc2025_dataloaders
+from src.core.isles2022_loader import get_isles2022_stratified_dataloaders
 from src.core.model import load_model_from_config
 from src.utils.io_utils import load_config, create_output_directory
 
@@ -62,7 +63,8 @@ class ModelTrainer:
                  lr: float,
                  device: str = 'cuda',
                  class_weights: Optional[torch.Tensor] = None,
-                 output_dir: Optional[Path] = None):
+                 output_dir: Optional[Path] = None,
+                 early_stopping_patience: Optional[int] = None):
         
         self.model = model
         self.model_name = model_name
@@ -70,6 +72,7 @@ class ModelTrainer:
         self.epochs = epochs
         self.lr = lr
         self.device = torch.device(device if torch.cuda.is_available() else 'cpu')
+        self.early_stopping_patience = early_stopping_patience
         
         # Setup directories
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -114,6 +117,8 @@ class ModelTrainer:
         
         logger.info(f"Model loaded to device: {self.device}")
         logger.info(f"Output directory: {self.output_dir}")
+        if self.early_stopping_patience is not None:
+            logger.info(f"Early stopping enabled (patience={self.early_stopping_patience})")
 
     def train_epoch(self, train_loader) -> float:
         """Train for one epoch."""
@@ -209,6 +214,7 @@ class ModelTrainer:
     def fit(self, train_loader, val_loader):
         """Execute training loop."""
         logger.info(f"Starting training for {self.epochs} epochs")
+        no_improve_epochs = 0
         
         for epoch in range(self.epochs):
             train_loss = self.train_epoch(train_loader)
@@ -233,7 +239,18 @@ class ModelTrainer:
                 f"LR: {current_lr:.2e}"
             )
             
+            prev_best = self.best_f1
             self.save_checkpoint(epoch, val_metrics)
+            if val_metrics['f1'] > prev_best:
+                no_improve_epochs = 0
+            else:
+                no_improve_epochs += 1
+                if self.early_stopping_patience is not None and no_improve_epochs >= self.early_stopping_patience:
+                    logger.info(
+                        f"Early stopping triggered at epoch {epoch+1} "
+                        f"(no val F1 improvement for {no_improve_epochs} epochs)."
+                    )
+                    break
             
         logger.info(f"Training Complete! Best F1: {self.best_f1:.4f} at Epoch {self.best_epoch+1}")
         
@@ -266,7 +283,7 @@ def main():
     args = parser.parse_args()
     
     # Load configs
-    dataset_cfg = load_dataset_config(args.dataset_config)
+    dataset_cfg = load_config(args.dataset_config)
     model_cfg = load_config(args.model_config)
     
     logger.info(f"Dataset: {dataset_cfg['name']}")
@@ -282,12 +299,21 @@ def main():
             batch_size=args.batch_size,
             num_workers=args.num_workers
         )
+    elif dataset_name == 'isles2022_stratified':
+        logger.info("Using ISLES2022 stratified dataloader")
+        train_loader, val_loader, test_loader = get_isles2022_stratified_dataloaders(
+            dataset_config_path=args.dataset_config,
+            batch_size=args.batch_size,
+            num_workers=args.num_workers,
+        )
     else:
         logger.info(f"Using default dataloader for {dataset_name}")
         train_loader, val_loader, test_loader = get_dataloaders(
-            dataset_config_path=args.dataset_config,
+            processed_data_path=dataset_cfg['processed_data_path'],
+            external_test_path=dataset_cfg['external_test_path'],
             batch_size=args.batch_size,
-            num_workers=args.num_workers
+            image_size=dataset_cfg.get('image_size', 224),
+            num_workers=args.num_workers,
         )
     
     # Calculate class weights
@@ -300,9 +326,8 @@ def main():
     
     
     # Load Model
-    if dataset_name == 'brisc2025':
+    if dataset_name in ('brisc2025', 'isles2022_stratified'):
         logger.info("Loading ConvNeXt_Base with ImageNet pretrained weights")
-        import timm
         model = timm.create_model(
             model_name=model_cfg['model_name'],
             pretrained=True, 
@@ -317,6 +342,11 @@ def main():
         )
     
     # Initialize Trainer
+    early_stop_cfg = model_cfg.get('training', {}).get('early_stopping', {})
+    early_stopping_patience = None
+    if early_stop_cfg.get('enabled', False):
+        early_stopping_patience = int(early_stop_cfg.get('patience', 10))
+
     trainer = ModelTrainer(
         model=model,
         model_name=model_cfg['model_name'],
@@ -324,7 +354,8 @@ def main():
         epochs=args.epochs,
         lr=args.lr,
         class_weights=class_weights,
-        output_dir=Path(args.output_dir) if args.output_dir else None
+        output_dir=Path(args.output_dir) if args.output_dir else None,
+        early_stopping_patience=early_stopping_patience,
     )
     
     trainer.fit(train_loader, val_loader)

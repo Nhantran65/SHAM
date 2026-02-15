@@ -59,7 +59,7 @@ weights:
   imagenet_pretrained: "weights/convnext_base/imagenet_pretrained.pth"
   brain_stroke_best: "weights/convnext_base/brain_stroke_best.pth"
   brisc2025_best: "weights/convnext_base/brisc2025_best.pth"
-  isles2022_stratified_best: "weights/convnext_base/isles2022_best.pth"
+  isles2022_stratified_best: "weights/convnext_base/isles2022_stratified_best.pth"
 
 # SHAM configuration
 sham:

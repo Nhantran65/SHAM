@@ -15,6 +15,7 @@ Usage:
 
 import sys
 import argparse
+import random
 from pathlib import Path
 import json
 import numpy as np
@@ -24,6 +25,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from tqdm import tqdm
+from sklearn.model_selection import train_test_split
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -36,12 +38,192 @@ from src.utils.io_utils import load_config, save_json, save_text, create_output_
 from src.utils.preprocessing import get_default_transforms
 
 
+def _parse_brisc_seg_class_token(image_path: Path) -> str:
+    """Extract BRISC class token from filename (e.g., gl/me/pi/nt)."""
+    parts = image_path.stem.split('_')
+    if len(parts) < 6:
+        raise ValueError(f"Unexpected BRISC filename format: {image_path.name}")
+    return parts[3]
+
+
+def _sample_brisc_files_stratified(files: list[Path], num_images: int, seed: int) -> list[Path]:
+    """Sample BRISC files with class-token stratification for fair class coverage."""
+    if len(files) <= num_images:
+        return files
+
+    class_tokens = [_parse_brisc_seg_class_token(p) for p in files]
+    _, sampled = train_test_split(
+        files,
+        test_size=num_images,
+        random_state=seed,
+        stratify=class_tokens,
+    )
+    return sorted(sampled)
+
+
+def _sample_exact_pairs(pairs: list[tuple[str, str]], num_images: int, seed: int, context: str) -> list[tuple[str, str]]:
+    """Sample exactly num_images pairs or raise a descriptive error."""
+    if len(pairs) < num_images:
+        raise RuntimeError(
+            f"Requested num_images={num_images}, but only {len(pairs)} eligible samples are available in {context}."
+        )
+    rng = random.Random(seed)
+    return rng.sample(pairs, num_images)
+
+
+def _collect_samples(dataset_name: str, dataset_config: dict, args) -> tuple[list[str], list[str], str]:
+    """
+    Collect image paths and mask paths for the requested split.
+
+    Returns:
+        (image_paths, mask_paths, split_description)
+    """
+    image_paths = []
+    mask_paths = []
+
+    if dataset_name == 'brisc2025':
+        seg_path = Path(dataset_config['segmentation_path'])
+        split = args.split
+
+        if split == 'test':
+            images_dir = seg_path / 'test' / 'images'
+            masks_dir = seg_path / 'test' / 'masks'
+            candidate_files = sorted(images_dir.glob('*.jpg'))
+        else:
+            train_images_dir = seg_path / 'train' / 'images'
+            train_masks_dir = seg_path / 'train' / 'masks'
+            all_train_files = sorted(train_images_dir.glob('*.jpg'))
+            class_tokens = [_parse_brisc_seg_class_token(p) for p in all_train_files]
+            val_ratio = float(dataset_config.get('val_split', 0.2))
+            _, val_files = train_test_split(
+                all_train_files,
+                test_size=val_ratio,
+                random_state=args.seed,
+                stratify=class_tokens,
+            )
+            candidate_files = sorted(val_files)
+            masks_dir = train_masks_dir
+
+        # Keep tumor classes only for localization (exclude no_tumor/normal-like tokens).
+        def _is_positive_brisc(path: Path) -> bool:
+            token = _parse_brisc_seg_class_token(path).lower()
+            return token in {'gl', 'me', 'pi'}
+
+        positive_files = [p for p in candidate_files if _is_positive_brisc(p)]
+        if len(positive_files) < args.num_images:
+            raise RuntimeError(
+                f"Requested num_images={args.num_images}, but only {len(positive_files)} "
+                f"positive BRISC samples are available in {split} split."
+            )
+
+        selected_files = _sample_brisc_files_stratified(positive_files, args.num_images, args.seed)
+        for img_path in selected_files:
+            mask_path = masks_dir / f"{img_path.stem}.png"
+            if mask_path.exists():
+                image_paths.append(str(img_path))
+                mask_paths.append(str(mask_path))
+        if len(image_paths) != args.num_images:
+            raise RuntimeError(
+                f"Requested num_images={args.num_images}, but only {len(image_paths)} BRISC positive "
+                f"samples have matching masks in {split} split."
+            )
+        return image_paths, mask_paths, f"BRISC2025 {split} (positive only)"
+
+    if dataset_name == 'isles2022_stratified':
+        from src.core.isles2022_loader import get_isles2022_stratified_dataloaders
+
+        train_loader, val_loader, test_loader = get_isles2022_stratified_dataloaders(
+            dataset_config_path=args.dataset_config,
+            batch_size=1,
+            num_workers=4,
+        )
+        selected_loader = {'val': val_loader, 'test': test_loader}[args.split]
+        selected_dataset = selected_loader.dataset
+        split_df = selected_dataset.df
+
+        dataset_root = selected_dataset.dataset_root
+        # Optimize/evaluate localization on positive samples only.
+        pos_df = split_df[split_df['label'] == 1]
+        available_pairs = []
+        for _, row in pos_df.iterrows():
+            img_path = dataset_root / row['image_path']
+            mask_path = dataset_root / row['mask_path']
+            if mask_path.exists():
+                available_pairs.append((str(img_path), str(mask_path)))
+
+        selected_pairs = _sample_exact_pairs(
+            available_pairs,
+            args.num_images,
+            args.seed,
+            f"ISLES2022 {args.split} split (positive with masks)"
+        )
+        for img_path, mask_path in selected_pairs:
+            image_paths.append(img_path)
+            mask_paths.append(mask_path)
+
+        del train_loader
+        return image_paths, mask_paths, f"ISLES2022 stratified {args.split}"
+
+    if dataset_name == 'brain_stroke' and args.split == 'val':
+        processed_root = Path(dataset_config['processed_data_path'])
+        split_root = processed_root / 'val'
+        masks_root = split_root / 'masks'
+        candidate_pairs = []
+        for class_name in ('Bleeding', 'Ischemia'):
+            class_images_dir = split_root / class_name
+            class_masks_dir = masks_root / class_name
+            if not class_images_dir.exists() or not class_masks_dir.exists():
+                continue
+            for img_path in sorted(class_images_dir.glob('*.png')):
+                mask_path = class_masks_dir / img_path.name
+                if mask_path.exists():
+                    candidate_pairs.append((str(img_path), str(mask_path)))
+
+        selected_pairs = _sample_exact_pairs(
+            candidate_pairs,
+            args.num_images,
+            args.seed,
+            "Brain Stroke val split (lesion classes)"
+        )
+        for img_path, mask_path in selected_pairs:
+            image_paths.append(img_path)
+            mask_paths.append(mask_path)
+        return image_paths, mask_paths, "Brain Stroke val (lesion only)"
+
+    # brain_stroke test (fallback behavior compatible with existing script)
+    test_data_path = Path(dataset_config['external_test_path'])
+    images_dir = test_data_path / 'images'
+    masks_dir = test_data_path / 'masks'
+    candidate_pairs = []
+    for img_path in sorted(images_dir.glob('*.png')):
+        image_id = img_path.stem
+        mask_path = masks_dir / f"{image_id}.png"
+        if mask_path.exists():
+            candidate_pairs.append((str(img_path), str(mask_path)))
+
+    selected_pairs = _sample_exact_pairs(
+        candidate_pairs,
+        args.num_images,
+        args.seed,
+        "Brain Stroke test split"
+    )
+    for img_path, mask_path in selected_pairs:
+        image_paths.append(img_path)
+        mask_paths.append(mask_path)
+
+    return image_paths, mask_paths, "Brain Stroke test"
+
+
 def main():
     parser = argparse.ArgumentParser(description='SHAM Alpha Optimization')
     parser.add_argument('--dataset_config', type=str, required=True,
                        help='Path to dataset config YAML')
     parser.add_argument('--model_config', type=str, required=True,
                        help='Path to model config YAML')
+    parser.add_argument('--split', type=str, default='val', choices=['val', 'test'],
+                       help='Data split for optimization/evaluation')
+    parser.add_argument('--seed', type=int, default=42,
+                       help='Random seed for deterministic sampling/splitting')
     parser.add_argument('--num_images', type=int, default=50,
                        help='Number of stroke images to evaluate')
     parser.add_argument('--num_alphas', type=int, default=21,
@@ -58,7 +240,7 @@ def main():
     # Set output directory
     if args.output_dir is None:
         dataset_name = dataset_config['name']
-        args.output_dir = f"results/{dataset_name}/sham_optimization"
+        args.output_dir = f"results/{dataset_name}/sham_optimization/{args.split}"
     
     output_dir = create_output_directory(args.output_dir)
     
@@ -91,59 +273,10 @@ def main():
     target_layer = get_target_layer(model, model_config['model_name'])
     
     # Prepare data
-    print("\n[STEP 2] Loading test data...")
+    print(f"\n[STEP 2] Loading {args.split} data...")
     transform = get_default_transforms(image_size=224)
-    
-    test_images = []
-    test_labels = []
-    test_mask_paths = []
-    
-    if dataset_name == 'brisc2025':
-        # Segmentation path: datasets/brisc2025/segmentation_task
-        seg_path = Path(dataset_config['segmentation_path'])
-        images_dir = seg_path / 'test' / 'images'
-        masks_dir = seg_path / 'test' / 'masks'
-        
-        import random
-        # Get all jpg files
-        all_files = sorted(list(images_dir.glob('*.jpg')))
-        
-        # Shuffle to ensure mix of classes (gl, me, pi) since files are sorted by class
-        random.seed(42)
-        random.shuffle(all_files)
-        
-        image_files = all_files[:args.num_images]
-        
-        for img_path in image_files:
-            img_id = img_path.stem
-            mask_path = masks_dir / f"{img_id}.png"
-            
-            if mask_path.exists():
-                test_images.append(str(img_path))
-                test_mask_paths.append(str(mask_path))
-                
-                test_labels.append(-1)
-                
-        print(f"[INFO] Loaded {len(test_images)} images from BRISC2025 segmentation task")
-
-    else:
-        # Brain Stroke Loading
-        test_data_path = Path(dataset_config['external_test_path'])
-        test_images_dir = test_data_path / 'images'
-        test_masks_dir = test_data_path / 'masks'
-        
-        test_image_paths = sorted(test_images_dir.glob('*.png'))[:args.num_images]
-        
-        for img_path in test_image_paths:
-            image_id = img_path.stem
-            mask_path = test_masks_dir / f"{image_id}.png"
-            
-            if mask_path.exists():
-                test_images.append(str(img_path))
-                test_labels.append(1)  # Stroke = 1
-                test_mask_paths.append(str(mask_path))
-        
-        print(f"[INFO] Loaded {len(test_images)} images from Brain Stroke dataset")
+    test_images, test_mask_paths, split_desc = _collect_samples(dataset_name, dataset_config, args)
+    print(f"[INFO] Loaded {len(test_images)} samples from {split_desc}")
             
     # Generic Dataset Wrapper
     from torch.utils.data import Dataset
@@ -209,10 +342,6 @@ def main():
             outputs = model(image_tensor)
             probs = torch.softmax(outputs, dim=1)
             pred_class = probs.argmax(dim=1).item()
-        
-        # Skip if predicted as Normal
-        if pred_class == normal_class:
-            continue
             
         # Load ground truth mask
         gt_mask = load_ground_truth_mask(mask_path)
@@ -234,7 +363,7 @@ def main():
             )
             
             # Calculate IoU
-            iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.5)
+            iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.25)
             results[float(alpha)].append(iou_score)
     
     # Analyze results
@@ -287,6 +416,18 @@ def main():
     
     fig, ax = plt.subplots(figsize=(12, 6))
     ax.plot(alphas_sorted, iou_means, 'b-o', linewidth=2, markersize=8, label='Mean IoU')
+    for x, y in zip(alphas_sorted, iou_means):
+        ax.annotate(
+            f"{y:.5f}",
+            xy=(x, y),
+            xytext=(0, 5),
+            textcoords='offset points',
+            ha='center',
+            va='bottom',
+            fontsize=8,
+            color='black',
+            alpha=0.9
+        )
     ax.plot(optimal_alpha, best_score, 'r*', markersize=20, 
             label=f'Optimal α={optimal_alpha:.2f}')
     ax.axvline(x=0.0, color='green', linestyle='--', alpha=0.5, label='Pure SHAP')

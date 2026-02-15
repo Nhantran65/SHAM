@@ -143,11 +143,19 @@ uv run python tests/run_tests.py
 - **Coverage**: Core logic, metrics, and pipeline integration
 
 ## 6. Next Tasks
-1.  ✅ **BRISC2025 Evaluation**: Completed (All metrics: Pointing Game, Focus Score, Faithfulness, Fidelity, Insertion/Deletion)
-2.  **Cross-Dataset Analysis**: Compare Brain Stroke (CT) vs BRISC2025 (MRI) results systematically
-3.  **Paper Preparation**: Compile comprehensive results for publication
-4.  **Statistical Analysis**: Significance tests between methods
-5.  **Visualization**: Generate publication-ready figures
+1.  🚨 **[CRITICAL] Fix Alpha Optimization Data Leakage**: 
+    - Current implementation optimizes alpha/threshold on TEST set (invalid!)
+    - **Required fix**: Modify `optimize_alpha.py` to add `--split` flag (val/test)
+    - **Correct workflow**: 
+      - Step 1: Optimize (alpha, threshold) on VALIDATION set
+      - Step 2: FREEZE best config from VAL
+      - Step 3: Evaluate all XAI metrics on TEST set with frozen config
+    - **Impact**: All current TEST-based alpha optimization results are invalid for publication
+2.  ✅ **BRISC2025 Evaluation**: Completed (All metrics: Pointing Game, Focus Score, Faithfulness, Fidelity, Insertion/Deletion)
+3.  **Cross-Dataset Analysis**: Compare Brain Stroke (CT) vs BRISC2025 (MRI) results systematically
+4.  **Paper Preparation**: Compile comprehensive results for publication
+5.  **Statistical Analysis**: Significance tests between methods
+6.  **Visualization**: Generate publication-ready figures
 
 ## 7. Important Notes for Agents
 - **Path Handling**: Use `PROJECT_ROOT` relative paths. Do not hardcode absolute paths.
@@ -248,3 +256,123 @@ uv run python tests/run_tests.py
 - For papers/technical reports:
   - show both best-seed result and multi-seed mean±std
   - avoid reporting metrics from non-selected last-epoch checkpoints.
+
+#### February 11 Update: Alpha Optimization & Threshold Tuning Strategy
+
+**1. Systematic Alpha Optimization (ISLES2022 Test Set)**:
+
+We discovered that **IoU threshold** critically affects which alpha is optimal during the optimization process. The threshold is used to binarize both the predicted heatmap and ground truth mask before calculating IoU.
+
+**Threshold Tuning Experiments (50 Test samples)**:
+
+| Threshold | Optimal Alpha | Best IoU | SHAP Contribution | Interpretation |
+|-----------|---------------|----------|-------------------|----------------|
+| 0.10 | 0.30 | 0.0273 | 70% | Low threshold accepts weak signals → SHAP noise included → Needs high SHAP for detail |
+| 0.20 | **0.65** | **0.0301** | 35% | **Balanced** - Filters SHAP noise → Grad-CAM base + refined SHAP |
+| 0.30 | ~0.75+ | N/A | ~25% | High threshold favors strong signals only → Grad-CAM dominates |
+
+**2. Mechanism of Threshold-Alpha Relationship**:
+
+```python
+# IoU calculation binarizes heatmaps using threshold
+iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.20)
+```
+
+**Why threshold affects optimal alpha**:
+- **SHAP characteristics**: Noisy, point-like activations with many weak values (0.05-0.15)
+- **Grad-CAM characteristics**: Smooth blobs with strong concentrated values (>0.3)
+
+**High threshold (0.2-0.3)**:
+- Filters SHAP's weak noise pixels → SHAP IoU improves significantly
+- Grad-CAM retains most activation (already strong) → IoU stable
+- **Result**: Optimization selects higher alpha (Grad-CAM more reliable)
+
+**Low threshold (0.05-0.1)**:
+- SHAP's weak noise counted as foreground → False positives → IoU drops
+- Grad-CAM's diffuse regions also counted → IoU less affected
+- **Result**: Optimization selects lower alpha (need SHAP for detail despite noise)
+
+**3. Cross-Dataset Validation (BRISC2025)**:
+
+Tested on **70 tumor samples** with **threshold=0.30**:
+- **Optimal Alpha**: 0.40
+- **Best IoU**: 0.182 (much higher than ISLES2022 due to larger, clearer lesions)
+- **Per-sample distribution**: 39/70 (56%) prefer balanced alpha (0.1-0.7)
+- Top balanced sample: IoU=0.6829 at alpha=0.40
+
+**4. Recommended Configuration for Medical Imaging**:
+
+For datasets with **small lesions** and **high false-positive costs** (like stroke detection):
+- **Threshold**: 0.20
+- **Alpha**: 0.65
+- **Rationale**: Filters low-confidence noise while preserving clinically relevant activations
+
+**5. General Tuning Strategy**:
+
+| Goal | Threshold | Expected Alpha | Use Case |
+|------|-----------|----------------|----------|
+| **Favor Grad-CAM** | High (0.2-0.3) | High (0.6-0.8) | Large lesions, need robust base |
+| **Balanced** | Medium (0.15-0.2) | Medium (0.4-0.6) | General medical imaging |
+| **Favor SHAP** | Low (0.05-0.1) | Low (0.2-0.4) | Small subtle features, accept noise |
+
+**6. Technical Implementation**:
+
+The optimization script (`src/pipelines/optimize_alpha.py`) has been enhanced with:
+- Per-sample alpha tracking (`results['per_sample']`)
+- Distribution analysis of optimal alphas across samples
+- Identification of "balanced" samples (those preferring 0 < alpha ≤ 0.7)
+- Top-5 best-performing balanced samples reporting
+
+**7. Key Insight**:
+
+**Threshold tuning is a "magic knob"** that shifts the optimization landscape without changing the SHAM formula itself. This provides researchers with a principled way to tune alpha toward desired ranges based on application requirements (e.g., medical imaging requiring high specificity vs. research settings accepting more sensitivity).
+
+> [!CAUTION]
+> **DATA LEAKAGE ISSUE IDENTIFIED (Feb 11, 2026)**: 
+> The current implementation optimizes alpha/threshold on the **TEST set**, which violates standard ML practices. This constitutes data leakage and invalidates the results for publication.
+> 
+> **Required Fix**:
+> 1. Modify `optimize_alpha.py` to support `--split val/test` flag
+> 2. Re-run optimization on **VALIDATION set** to obtain (alpha*, threshold*)
+> 3. FREEZE the selected hyperparameters
+> 4. Evaluate all XAI metrics on **TEST set** with frozen config
+> 
+> **Status**: Documented for future correction. Current TEST-based results (alpha=0.65, threshold=0.20) are for exploratory purposes only.
+
+#### February 15 Update: ISLES2022 Alpha Optimization Workflow Finalization (Session Notes)
+
+**1. Script Responsibility Split (to avoid protocol confusion)**:
+- **`scripts/optimize_alpha.py`** is now used for **validation-time threshold/alpha search**:
+  - supports `--split val|test`
+  - supports threshold grid via `--thresholds`
+  - reports per-threshold best alpha and detailed per-sample diagnostics
+- **`src/pipelines/optimize_alpha.py`** is now used for **pipeline-side alpha evaluation** with a fixed setup.
+
+**2. Data Sampling Policy Standardized (all datasets)**:
+- `--num_images` now enforces an **exact** sample count (raise error if insufficient eligible samples).
+- Localization optimization/evaluation uses **positive/lesion samples only**:
+  - BRISC2025: positive tumor classes (`gl/me/pi`)
+  - ISLES2022: `label == 1` with valid masks
+  - Brain Stroke: lesion-mask-positive samples
+
+**3. Evaluation Fairness Adjustment**:
+- Removed skip-by-prediction behavior in optimization/evaluation loops:
+  - samples are no longer dropped when the model predicts the normal class
+  - `images_processed` now better reflects selected sample count and avoids optimistic bias.
+
+**4. Visualization Improvements**:
+- Added IoU numeric labels on alpha curves in optimization plots.
+- For fixed-alpha evaluation mode, plot logic now displays a single-point style (with error bar) instead of a misleading pseudo-curve.
+
+**5. ISLES2022 Validation Findings in this session**:
+- Multi-threshold validation (`scripts/optimize_alpha.py`) identified a best region around:
+  - threshold `0.25`, alpha near `0.6` (unconstrained global best run)
+- Single-threshold validation reruns remained consistent with chosen threshold runs when using the same script family/config.
+- With the project preference to keep SHAM mixing meaningful (`alpha` in `[0.5, 0.7]`), validation runs support choosing a balanced alpha in this interval for downstream frozen-test evaluation.
+
+**6. Operational Recommendation (current)**:
+- Continue using this sequence for ISLES2022 reporting:
+  1. Tune `(threshold, alpha)` on **VAL** with `scripts/optimize_alpha.py`
+  2. Freeze selected config
+  3. Evaluate frozen config on **TEST**
+  4. Run all downstream XAI metrics on TEST with the frozen configuration only

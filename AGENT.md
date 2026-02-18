@@ -418,3 +418,56 @@ These scripts were adapted from BRISC2025/Brain Stroke metric pipelines and alig
 - Keep **4-seed mean±std** as the primary scientific result.
 - Use **seed 147** as representative visualization when a single-seed figure is required.
 - For Pointing Game, explicitly state: **evaluated on lesion-positive samples only**.
+
+#### February 18 Update: BraTS2020 Integration (Training, Evaluation, Alpha Optimization)
+
+**1. BraTS2020 Dataset Preparation / Split Review**:
+- Confirmed BraTS2020 data format in this project is **HDF5 slice-level** (`volume_*_slice_*.h5`) with:
+  - image: `(240, 240, 4)` MRI modalities
+  - mask: `(240, 240, 3)` lesion channels
+- Existing metadata split (`train.csv`, `val.csv`, `test.csv`) is volume-disjoint and usable.
+- Added stratified split utility:
+  - `src/utils/brats_dataset_split.py`
+  - Generates: `train_stratified.csv`, `val_stratified.csv`, `test_stratified.csv`
+  - Stratifies at **volume level** using lesion profile (`has_lesion`, `pos_rate`, `tumor_mean`) with seed-search for better split balance.
+
+**2. Training Pipeline Support Added**:
+- Added new BraTS loader:
+  - `src/core/brats2020_loader.py`
+  - Reads metadata CSV + `.h5` directly, uses configurable MRI channel (default T1ce channel 1), converts to RGB tensor for ConvNeXt.
+- Integrated BraTS path in training pipeline:
+  - `src/pipelines/train.py` now supports `dataset_name == brats2020`.
+- `configs/model.yaml` updated with:
+  - `weights.brats2020_best: weights/convnext_base/brats2020_best.pth`
+
+**3. Evaluation Pipeline Support Added**:
+- `src/pipelines/evaluate_model.py` now supports `dataset_name == brats2020` via `get_brats2020_dataloaders`.
+- Fixed AUROC computation for binary datasets:
+  - For `num_classes == 2`, AUROC uses positive-class score (`probs[:, 1]`) instead of multiclass branch.
+
+**4. Alpha Optimization Support for BraTS2020**:
+- Updated both optimization scripts for BraTS `.h5` compatibility:
+  - `scripts/optimize_alpha.py`
+  - `src/pipelines/optimize_alpha.py`
+- Added BraTS-specific image/mask loaders from `.h5` and positive-sample selection from split CSV.
+- Added safe gamma fallback (`gamma=1.0`) when `model_config.sham.gamma_correction` is missing.
+- Current `src/pipelines/optimize_alpha.py` uses fixed IoU threshold:
+  - `threshold = 0.4` (session decision).
+
+**5. Session Results Snapshot (BraTS2020)**:
+- Training run (ConvNeXt Base) reached best validation macro-F1 around early epochs; best checkpoint saved:
+  - `weights/convnext_base/brats2020_best.pth`
+- Evaluation (test) after AUROC fix:
+  - Accuracy ~`0.8522`
+  - Macro-F1 ~`0.8158`
+  - AUROC ~`0.9237`
+- Alpha optimization (`results/brats2020/sham_optimization/optimization_results.json`) indicates:
+  - best alpha around **`0.5`** (with strong neighborhood performance at `0.5-0.6`)
+  - best mean IoU in this run ~`0.3449` on `N=70`.
+
+**6. Operational Guidance (BraTS2020)**:
+- Use `uv run` for all executions.
+- For localization optimization/evaluation on BraTS2020, use **lesion-positive samples only**.
+- For current frozen BraTS setup in this session:
+  - Prefer `alpha = 0.5`
+  - IoU threshold in pipeline optimize script fixed at `0.4` (unless explicitly re-tuned).

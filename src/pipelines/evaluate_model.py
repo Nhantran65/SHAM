@@ -30,6 +30,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.core.data_loader import get_dataloaders
 from src.core.brisc2025_loader import get_brisc2025_dataloaders
+from src.core.brats2020_loader import get_brats2020_dataloaders
 from src.core.isles2022_loader import get_isles2022_stratified_dataloaders
 from src.core.model import load_model_from_config
 from src.utils.io_utils import load_config, create_output_directory
@@ -166,6 +167,13 @@ def main():
             num_workers=4,
             val_split=0.2
         )
+    elif dataset_name == 'brats2020':
+        logger.info("Using BraTS2020 HDF5 dataloader")
+        _, _, test_loader = get_brats2020_dataloaders(
+            dataset_config_path=args.dataset_config,
+            batch_size=args.batch_size,
+            num_workers=4,
+        )
     elif dataset_name == 'isles2022_stratified':
         logger.info("Using ISLES2022 stratified dataloader")
         _, _, test_loader = get_isles2022_stratified_dataloaders(
@@ -209,8 +217,14 @@ def main():
     rec = recall_score(labels, preds, average='macro', zero_division=0)
     f1 = f1_score(labels, preds, average='macro', zero_division=0)
     try:
-        auroc = roc_auc_score(labels, probs, multi_class='ovr', average='macro')
-    except:
+        if dataset_cfg['num_classes'] == 2:
+            # Binary AUROC expects scores for the positive class.
+            positive_scores = probs[:, 1] if probs.ndim == 2 and probs.shape[1] >= 2 else probs.reshape(-1)
+            auroc = roc_auc_score(labels, positive_scores)
+        else:
+            auroc = roc_auc_score(labels, probs, multi_class='ovr', average='macro')
+    except Exception as exc:
+        logger.warning(f"Failed to compute AUROC: {exc}")
         auroc = 0.0
         
     cm = confusion_matrix(labels, preds)

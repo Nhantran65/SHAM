@@ -15,6 +15,7 @@ Logic adapted for BRISC2025 (4 classes):
 
 import argparse
 import random
+import sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -31,6 +32,9 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 import torchvision.transforms as transforms
+
+# Add project root to path
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent.parent))
 
 # Import project modules
 from src.core.model import load_model, get_target_layer
@@ -215,9 +219,19 @@ def main():
     parser.add_argument("--model_config", type=str, default="configs/model.yaml")
     parser.add_argument("--alpha", type=float, default=0.70)
     parser.add_argument("--num_mosaics", type=int, default=50)
+    parser.add_argument("--num_samples", type=int, default=None,
+                       help="Alias for --num_mosaics")
+    parser.add_argument(
+        "--eval_class",
+        type=str,
+        default="all",
+        choices=["all", "glioma", "meningioma", "pituitary", "no_tumor"],
+        help="Which target class to evaluate: 'all' or a specific class",
+    )
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output_dir", type=str, default="debug/focus_score_results")
+    parser.add_argument("--output_dir", type=str, default="results/brisc2025/focus_score")
     args = parser.parse_args()
+    effective_num_mosaics = args.num_samples if args.num_samples is not None else args.num_mosaics
     
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -258,12 +272,17 @@ def main():
     methods = ['gradcam', 'shap', 'sham']
     details = {m: [] for m in methods}
     
-    print(f"\n[INFO] Generating {args.num_mosaics} mosaics per class for evaluation...")
+    print(f"\n[INFO] Generating {effective_num_mosaics} mosaics per class for evaluation...")
     
     tumor_indices = [0, 1, 2]
     no_tumor_idx = 3
-    all_target_indices = [0, 1, 2, 3]
+    class_to_idx = {name: idx for idx, name in enumerate(class_names)}
+    if args.eval_class == "all":
+        all_target_indices = [0, 1, 2, 3]
+    else:
+        all_target_indices = [class_to_idx[args.eval_class]]
     
+    print(f"[INFO] eval_class={args.eval_class}")
     for target_cls_idx in all_target_indices:
         target_cls_name = class_names[target_cls_idx]
         print(f"\n>>> Evaluating Target Class: {target_cls_name}")
@@ -277,9 +296,9 @@ def main():
             (base_out / f"{m}_{target_cls_name}").mkdir(parents=True, exist_ok=True)
             
         count = 0
-        pbar = tqdm(total=args.num_mosaics, desc=f"Processing {target_cls_name}")
+        pbar = tqdm(total=effective_num_mosaics, desc=f"Processing {target_cls_name}")
         
-        while count < args.num_mosaics:
+        while count < effective_num_mosaics:
             if len(image_dict[target_cls_idx]) < 2: 
                 print(f"[WARN] Not enough images for {target_cls_name}")
                 break

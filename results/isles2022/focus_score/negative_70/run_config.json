@@ -1,0 +1,10 @@
+{
+  "dataset":"isles2022_stratified",
+  "split":"test",
+  "alpha":0.6,
+  "threshold":0.25,
+  "gamma":0.9,
+  "num_mosaics_per_target":70,
+  "target_label":"negative",
+  "model_input_size":224
+}

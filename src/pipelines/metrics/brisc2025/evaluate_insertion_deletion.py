@@ -26,7 +26,7 @@ import torch.nn as nn
 import torchvision.transforms as transforms
 
 # Add project root to path
-sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent))
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent.parent))
 
 # Import project modules
 from src.core.model import load_model, get_target_layer
@@ -35,7 +35,10 @@ from src.utils.io_utils import load_config
 from src.utils.preprocessing import get_default_transforms
 
 # Reuse loader from fidelity script
-from src.pipelines.metrics.evaluate_fidelity_brisc import load_brisc_test_images, load_and_prepare_image, get_model_prediction
+try:
+    from .evaluate_fidelity import load_brisc_test_images, load_and_prepare_image, get_model_prediction
+except ImportError:
+    from evaluate_fidelity import load_brisc_test_images, load_and_prepare_image, get_model_prediction
 
 def compute_insertion_deletion_auc(model, image_tensor, heatmap, pred_class, device, steps=50):
     """
@@ -147,9 +150,19 @@ def main():
     parser.add_argument("--dataset_config", default="configs/datasets/brisc2025.yaml")
     parser.add_argument("--alpha", type=float, default=0.70)
     parser.add_argument("--num_images", type=int, default=65)
+    parser.add_argument("--num_samples", type=int, default=None,
+                       help="Alias for --num_images")
+    parser.add_argument(
+        "--eval_class",
+        type=str,
+        default="all",
+        choices=["all", "glioma", "meningioma", "pituitary", "no_tumor"],
+        help="Which class to evaluate: 'all' or a specific class",
+    )
     parser.add_argument("--output_dir", default="results/brisc2025/insertion_deletion_auc")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    effective_num_samples = args.num_samples if args.num_samples is not None else args.num_images
     
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -171,7 +184,15 @@ def main():
     )
     target_layer = get_target_layer(model, model_cfg['model_name'])
     
-    images, classes = load_brisc_test_images(dataset_cfg, num_per_class=args.num_images // 4 + 1)
+    if args.eval_class == "all":
+        num_per_class = max(effective_num_samples // 4, 1)
+    else:
+        num_per_class = effective_num_samples
+    images, classes = load_brisc_test_images(
+        dataset_cfg,
+        num_per_class=num_per_class,
+        eval_class=args.eval_class,
+    )
     
     print("[INFO] Initializing SHAP background...")
     bg_paths = random.sample([p for p, c in images], min(len(images), 10))
@@ -186,7 +207,7 @@ def main():
     results = []
     methods = ['gradcam', 'shap', 'sham']
     
-    print(f"\n[INFO] Starting evaluation on {len(images)} images...")
+    print(f"\n[INFO] Starting evaluation on {len(images)} images (eval_class={args.eval_class})...")
     
     for img_path, cls_name in tqdm(images):
         _, img_tensor = load_and_prepare_image(img_path, transform, device)

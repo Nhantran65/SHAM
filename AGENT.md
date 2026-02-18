@@ -1,7 +1,7 @@
 # SHAM Project Context for Agents
 
 > **File Status**: Active / Living Document
-> **Last Update**: 2026-02-10 (ISLES2022 Pipeline Promotion & Multi-Seed Validation)
+> **Last Update**: 2026-02-15 (ISLES2022 Metrics Integration & Focus Multi-Seed)
 > **Purpose**: Provides critical context, architecture, and workflow for AI agents working on this project.
 
 ## 1. Project Overview
@@ -62,17 +62,29 @@ uv run python tests/run_tests.py
 *   **Output**: Best weights `.pth`.
 
 ### B. Alpha Optimization
-*   **Script**: `src/pipelines/optimize_alpha.py`
-*   **Goal**: Find best $\alpha$ maximizing IoU on Validation set.
-*   **Input**: Trained weights, Validation dataset.
+*   **Validation tuning script**: `scripts/optimize_alpha.py`
+*   **Pipeline evaluation script**: `src/pipelines/optimize_alpha.py`
+*   **Goal**: Find best $(\alpha, \text{threshold})$ maximizing IoU on Validation set, then freeze for Test metrics.
+*   **Input**: Trained weights, selected split (`val/test`) and segmentation masks.
 
 ### C. Evaluation (XAI Metrics)
 *   **Scripts**: 
-    - `src/pipelines/metrics/pointing_game_sham.py` - Pointing Game metric
-    - `src/pipelines/metrics/evaluate_focus_score_brisc.py` - Focus Score metric
-    - `src/pipelines/metrics/evaluate_fidelity_brisc.py` - Faithfulness & Fidelity metrics
-    - `src/pipelines/metrics/evaluate_insertion_deletion_brisc.py` - Insertion/Deletion AUC
-    - `src/pipelines/metrics/compare_xai_methods.py` - Cross-method comparison
+    - **Brain Stroke**:
+      - `src/pipelines/metrics/brain_stroke/pointing_game_sham.py`
+      - `src/pipelines/metrics/brain_stroke/evaluate_focus_score.py`
+      - `src/pipelines/metrics/brain_stroke/evaluate_fidelity.py`
+      - `src/pipelines/metrics/brain_stroke/evaluate_insertion_deletion.py`
+    - **BRISC2025**:
+      - `src/pipelines/metrics/brisc2025/pointing_game_sham.py`
+      - `src/pipelines/metrics/brisc2025/evaluate_focus_score.py`
+      - `src/pipelines/metrics/brisc2025/evaluate_fidelity.py`
+      - `src/pipelines/metrics/brisc2025/evaluate_insertion_deletion.py`
+      - `src/pipelines/metrics/brisc2025/compare_xai_methods.py`
+    - **ISLES2022**:
+      - `src/pipelines/metrics/isles2022/pointing_game_sham.py`
+      - `src/pipelines/metrics/isles2022/evaluate_focus_score.py`
+      - `src/pipelines/metrics/isles2022/evaluate_fidelity.py`
+      - `src/pipelines/metrics/isles2022/evaluate_insertion_deletion.py`
 *   **Metrics**:
     1.  **IoU**: Intersection over Union (Localization accuracy).
     2.  **Pointing Game**: Hit/Miss on lesion.
@@ -83,79 +95,35 @@ uv run python tests/run_tests.py
     7.  **Insertion AUC**: Probability increase as important features added.
     8.  **Deletion AUC**: Probability decrease as important features removed.
 
-## 5. Current Status
+## 5. Current Status (Condensed)
 
-### Model Performance
-- **Brain Stroke Dataset** (Binary Classification):
-    - Model Finetuned (ConvNeXt_Base)
-    - Optimal Alpha: **0.5** (IoU-based)
-    
-- **BRISC2025 Dataset** (4-class MRI):
-    - Model Finetuned (Acc: 98.50%, F1: 98.61%)
-    - Optimal Alpha: **0.70** (IoU: 0.177)
-    - Note: Results accepted despite background bias (user decision).
+### Model & Dataset Snapshot
+- **Brain Stroke**: ConvNeXt_Base finetuned, historical optimal alpha around `0.5`.
+- **BRISC2025**: ConvNeXt_Base finetuned (`Acc 98.50%`, `F1 98.61%`), historical optimal alpha around `0.70`.
+- **ISLES2022 stratified**:
+  - Official checkpoint: `weights/convnext_base/isles2022_stratified_best.pth`
+  - Current frozen evaluation setup: `alpha=0.6`, `threshold=0.25`
 
-### Latest Evaluation Results (BRISC2025, Feb 2026)
+### ISLES2022 Focus Score (multi-seed summary, N=70/label/seed; seeds: 42, 17, 100, 147)
+- **Positive target**:
+  - Grad-CAM: ~`0.7781`
+  - SHAP: ~`0.5000`
+  - SHAM: ~`0.7850`
+- **Negative target**:
+  - Grad-CAM: ~`0.5847`
+  - SHAP: ~`0.5000`
+  - SHAM: ~`0.5845`
 
-#### Pointing Game (Radius: 10px, N=100)
-- **Grad-CAM**: 44.00% hit rate
-- **SHAP**: 54.00% hit rate  
-- **SHAM**: 48.00% hit rate
-
-#### Focus Score (70 samples/class, 4 classes)
-| Method   | Glioma | Meningioma | No Tumor | Pituitary |
-|----------|--------|------------|----------|-----------|
-| Grad-CAM | 0.9402 | 0.9538     | 0.9389   | 0.8603    |
-| SHAP     | 0.4999 | 0.5001     | 0.0000   | 0.5002    |
-| **SHAM** | **0.9700** | **0.9653** | **0.9558** | **0.8673** |
-
-**Key Findings**:
-- SHAM consistently outperforms Grad-CAM and SHAP in Focus Score across all classes
-- SHAP shows poor performance on `no_tumor` class (0.0000) due to model output quirks
-- Pituitary class shows lower Focus Score (~0.86-0.87) compared to other tumor types
-
-#### Faithfulness & Fidelity (83 images, all classes)
-| Metric | Grad-CAM | SHAP | SHAM |
-|--------|----------|------|------|
-| **Faithfulness** (Spearman) | 0.692 ± 0.296 | 0.703 ± 0.294 | 0.700 ± 0.286 |
-| **Score Fidelity** (AUC) | 0.834 ± 0.261 | **0.981 ± 0.051** | 0.842 ± 0.251 |
-| **Decision Fidelity** (AUC) | 0.842 ± 0.262 | **0.983 ± 0.048** | 0.852 ± 0.252 |
-
-**Key Findings**:
-- All methods show good faithfulness correlation (~0.69-0.70)
-- SHAP excels in fidelity metrics (>0.98), while GradCAM/SHAM show good but lower fidelity (~0.84)
-- ~10% outlier images with very low fidelity (<0.5) cause high variance in GradCAM/SHAM
-- Higher variance for BRISC2025 (4-class, diverse tumors) vs Brain Stroke (focused lesions)
-
-#### Insertion/Deletion AUC (83 images, cleaned outliers)
-| Metric | Grad-CAM | SHAP | SHAM |
-|--------|----------|------|------|
-| **Insertion AUC** (↑ better) | 0.843 ± 0.117 | **0.870 ± 0.125** | 0.849 ± 0.114 |
-| **Deletion AUC** (↓ better) | 0.415 ± 0.218 | **0.331 ± 0.221** | 0.408 ± 0.211 |
-
-**Key Findings**:
-- SHAP shows best performance in both metrics (highest insertion, lowest deletion)
-- SHAM performs between GradCAM and SHAP, as expected from hybrid approach
-- All methods benefit from relative probability scaling for fair comparison
-
-### Testing
-- **Status**: 100% Pass (26/26 tests)
-- **Coverage**: Core logic, metrics, and pipeline integration
+Interpretation:
+- robust conclusion: **SHAM > SHAP** on Focus Score
+- SHAM vs Grad-CAM: comparable overall, slightly better on positive target.
 
 ## 6. Next Tasks
-1.  🚨 **[CRITICAL] Fix Alpha Optimization Data Leakage**: 
-    - Current implementation optimizes alpha/threshold on TEST set (invalid!)
-    - **Required fix**: Modify `optimize_alpha.py` to add `--split` flag (val/test)
-    - **Correct workflow**: 
-      - Step 1: Optimize (alpha, threshold) on VALIDATION set
-      - Step 2: FREEZE best config from VAL
-      - Step 3: Evaluate all XAI metrics on TEST set with frozen config
-    - **Impact**: All current TEST-based alpha optimization results are invalid for publication
-2.  ✅ **BRISC2025 Evaluation**: Completed (All metrics: Pointing Game, Focus Score, Faithfulness, Fidelity, Insertion/Deletion)
-3.  **Cross-Dataset Analysis**: Compare Brain Stroke (CT) vs BRISC2025 (MRI) results systematically
-4.  **Paper Preparation**: Compile comprehensive results for publication
-5.  **Statistical Analysis**: Significance tests between methods
-6.  **Visualization**: Generate publication-ready figures
+1. **Run full ISLES2022 metric suite** with frozen config (`alpha=0.6`, `threshold=0.25`) and consolidate outputs.
+2. **Cross-dataset analysis**: Brain Stroke (CT) vs BRISC2025 (MRI) vs ISLES2022 (MRI stroke) under unified reporting format.
+3. **Statistical analysis**: significance/CI testing across methods and seeds.
+4. **Paper preparation**: finalize tables, captions, and reproducibility notes.
+5. **Visualization polishing**: publication-ready figures for all core metrics.
 
 ## 7. Important Notes for Agents
 - **Path Handling**: Use `PROJECT_ROOT` relative paths. Do not hardcode absolute paths.
@@ -257,9 +225,9 @@ uv run python tests/run_tests.py
   - show both best-seed result and multi-seed mean±std
   - avoid reporting metrics from non-selected last-epoch checkpoints.
 
-#### February 11 Update: Alpha Optimization & Threshold Tuning Strategy
+#### February 11 Update: Alpha Optimization & Threshold Tuning Strategy (historical notes)
 
-**1. Systematic Alpha Optimization (ISLES2022 Test Set)**:
+**1. Systematic Alpha/Threshold Sensitivity Analysis (ISLES2022)**:
 
 We discovered that **IoU threshold** critically affects which alpha is optimal during the optimization process. The threshold is used to binarize both the predicted heatmap and ground truth mask before calculating IoU.
 
@@ -327,18 +295,6 @@ The optimization script (`src/pipelines/optimize_alpha.py`) has been enhanced wi
 
 **Threshold tuning is a "magic knob"** that shifts the optimization landscape without changing the SHAM formula itself. This provides researchers with a principled way to tune alpha toward desired ranges based on application requirements (e.g., medical imaging requiring high specificity vs. research settings accepting more sensitivity).
 
-> [!CAUTION]
-> **DATA LEAKAGE ISSUE IDENTIFIED (Feb 11, 2026)**: 
-> The current implementation optimizes alpha/threshold on the **TEST set**, which violates standard ML practices. This constitutes data leakage and invalidates the results for publication.
-> 
-> **Required Fix**:
-> 1. Modify `optimize_alpha.py` to support `--split val/test` flag
-> 2. Re-run optimization on **VALIDATION set** to obtain (alpha*, threshold*)
-> 3. FREEZE the selected hyperparameters
-> 4. Evaluate all XAI metrics on **TEST set** with frozen config
-> 
-> **Status**: Documented for future correction. Current TEST-based results (alpha=0.65, threshold=0.20) are for exploratory purposes only.
-
 #### February 15 Update: ISLES2022 Alpha Optimization Workflow Finalization (Session Notes)
 
 **1. Script Responsibility Split (to avoid protocol confusion)**:
@@ -376,3 +332,89 @@ The optimization script (`src/pipelines/optimize_alpha.py`) has been enhanced wi
   2. Freeze selected config
   3. Evaluate frozen config on **TEST**
   4. Run all downstream XAI metrics on TEST with the frozen configuration only
+
+#### February 15 Update (continued): ISLES2022 XAI Metrics Implementation & Focus Score Multi-Seed
+
+**1. New ISLES2022 Metrics Scripts Added** (`src/pipelines/metrics/isles2022/`):
+- `pointing_game_sham.py`
+- `evaluate_fidelity.py`
+- `evaluate_insertion_deletion.py`
+- `evaluate_focus_score.py`
+
+These scripts were adapted from BRISC2025/Brain Stroke metric pipelines and aligned with ISLES manifest-based loading.
+
+**2. ISLES Metrics Protocol Alignment (important)**:
+- All ISLES metric scripts now follow the standardized sampling/fairness protocol used in optimization:
+  - positive-only localization pool (`label == 1`, valid masks where needed)
+  - no skip-by-prediction filtering in the evaluation loops
+- Frozen config used for ISLES TEST metrics in this session:
+  - `alpha = 0.6`
+  - `threshold = 0.25` (stored as run metadata for consistency/reporting)
+
+**3. Focus Score Pipeline Decision (ISLES2022)**:
+- Final ISLES Focus Score implementation follows BRISC-style inference sizing:
+  - mosaic is formed in 2x2 layout (`[target, noise; noise, target]`)
+  - **model input is resized to `224x224`** before explanation (consistent with train/eval input size)
+- This change was selected over 448-input focus mode to reduce memory pressure and keep protocol consistency with dataset/model configuration (`image_size = 224`).
+
+**4. Focus Score Multi-Seed Results (4 seeds total: 42, 17, 100, 147; N=70 per label/seed)**:
+- **Positive target**:
+  - Grad-CAM mean across seeds: **~0.7781**
+  - SHAP mean across seeds: **~0.5000**
+  - SHAM mean across seeds: **~0.7850**
+- **Negative target**:
+  - Grad-CAM mean across seeds: **~0.5847**
+  - SHAP mean across seeds: **~0.5000**
+  - SHAM mean across seeds: **~0.5845**
+
+**5. Interpretation for reporting (current evidence)**:
+- Strong and stable conclusion: **SHAM > SHAP** on Focus Score for ISLES2022.
+- For Grad-CAM vs SHAM on ISLES Focus Score:
+  - SHAM is slightly higher on positive targets
+  - SHAM and Grad-CAM are effectively comparable on negative targets
+  - avoid claiming large SHAM-over-GradCAM gains from Focus Score alone without additional significance testing.
+
+#### February 16 Update: ISLES2022 Metrics Finalization (Fidelity, Insertion/Deletion, Pointing Game)
+
+**1. ISLES2022 Fidelity/Faithfulness Protocol Updates** (`src/pipelines/metrics/isles2022/evaluate_fidelity.py`):
+- Added `--eval_label {positive,negative,all}` to select GT pool explicitly.
+- Evaluation is now aligned with behavior-audit mode:
+  - keep sampled images even when prediction is wrong
+  - explain/evaluate on the model predicted class (`pred_class`) without skip-by-prediction.
+- SHAP background is no longer sampled from eval/test images:
+  - added train-split background collection
+  - added `--num_background` for reproducible control.
+- Outputs now include `gt_label` in `full_results.csv` and `eval_label`, `num_background` in run metadata.
+
+**2. ISLES2022 Insertion/Deletion Protocol Updates** (`src/pipelines/metrics/isles2022/evaluate_insertion_deletion.py`):
+- Added `--eval_label {positive,negative,all}` with the same no-skip-by-prediction behavior.
+- Switched SHAP background to train split and added `--num_background`.
+- Added `gt_label` to per-image output and richer run metadata (`eval_label`, `steps`, `num_background`, `gamma`).
+- Removed method-wise outlier filtering (`deletion_auc <= 0.75`) for the official run:
+  - summary now reports full-sample results in `summary_metrics.csv` (unfiltered),
+  - avoids unfair method comparison due to unequal remaining sample counts.
+
+**3. ISLES2022 Pointing Game Script Stabilization** (`src/pipelines/metrics/isles2022/pointing_game_sham.py`):
+- Added `--num_background` to control SHAP background size.
+- Switched SHAP background source from eval set to train split.
+- Fixed gamma handling to avoid config-key dependency (`KeyError: 'sham'`):
+  - use fixed `gamma=0.9` in SHAM combination for this pipeline.
+
+**4. Session Results Snapshot (representative seed + multi-seed notes)**:
+- Reporting representative seed selected for ISLES2022 in this session: **seed 147**.
+- **Fidelity/Faithfulness (seed 147, representative)**:
+  - SHAM > Grad-CAM and SHAP on Faithfulness/Score Fidelity in positive pool;
+  - SHAP remains strongest on Decision Fidelity.
+- **Insertion/Deletion (seed 147, unfiltered)**:
+  - SHAP is strongest overall; SHAM improves over Grad-CAM on negative Deletion but is not dominant across all settings.
+- **Pointing Game (seed 147, positive-only localization)**:
+  - SHAM is stronger than SHAP overall and competitive with Grad-CAM at mid radii,
+  - Grad-CAM remains best at large tolerance radius.
+- Multi-seed (42, 17, 100, 147) pointing-game sensitivity plots were consolidated and visualized per seed under:
+  - `results/isles2022_stratified/pointing_game_seed_*/pointing_game_final_comparison.png`
+  - aggregated table: `results/isles2022_stratified/pointing_game_seed_comparison.csv`.
+
+**5. Reporting Guidance (current)**:
+- Keep **4-seed mean±std** as the primary scientific result.
+- Use **seed 147** as representative visualization when a single-seed figure is required.
+- For Pointing Game, explicitly state: **evaluated on lesion-positive samples only**.

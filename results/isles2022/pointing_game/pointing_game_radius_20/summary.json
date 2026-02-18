@@ -1,0 +1,14 @@
+{
+  "dataset":"isles2022_stratified",
+  "split":"test",
+  "alpha":0.6,
+  "threshold":0.25,
+  "num_images":70,
+  "tolerance_radius":20,
+  "gradcam_mean":0.2571428571,
+  "gradcam_std":0.4370588155,
+  "shap_mean":0.1857142857,
+  "shap_std":0.3888759311,
+  "sham_mean":0.2142857143,
+  "sham_std":0.4103259033
+}

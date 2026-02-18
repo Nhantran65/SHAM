@@ -61,16 +61,6 @@ weights:
   brisc2025_best: "weights/convnext_base/brisc2025_best.pth"
   isles2022_stratified_best: "weights/convnext_base/isles2022_stratified_best.pth"
 
-# SHAM configuration
-sham:
-  default_alpha: 0.7  # Default alpha value (can be optimized)
-  alpha_optimization:
-    enabled: true
-    search_range: [0.0, 1.0]
-    num_steps: 21
-    metric: "iou"  # Optimize for IoU
-  gamma_correction: 0.9  # Non-linear enhancement
-  
 # Device configuration
 device: "cuda"
 multi_gpu: false

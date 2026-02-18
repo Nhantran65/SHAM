@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SHAM Faithfulness and Fidelity Evaluation for BRISC2025
+SHAM Faithfulness and Fidelity Evaluation for Brain Stroke Dataset
 
 Measurements:
 1. Faithfulness Correlation (Spearman): Correlation between patch importance and logit drop.
@@ -28,7 +28,7 @@ import torchvision.transforms.functional as F
 import torchvision.transforms as transforms
 
 # Add project root to path
-sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent))
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent.parent))
 
 # Import project modules
 from src.core.model import load_model, get_target_layer
@@ -36,57 +36,65 @@ from src.core.sham import create_sham_explainer, calculate_raw_heatmaps, calcula
 from src.utils.io_utils import load_config
 from src.utils.preprocessing import get_default_transforms
 
-def load_brisc_test_images(dataset_config, num_per_class=17, eval_class='all'):
-    """Load test images balanced across classes or filtered by specific class.
+def load_brain_stroke_test_images(dataset_config, num_images, eval_label='stroke'):
+    """Load test images for Brain Stroke based on eval_label.
     
     Args:
         dataset_config: Dataset configuration dict
-        num_per_class: Number of images per class to sample
-        eval_class: 'all', 'glioma', 'meningioma', 'pituitary', or 'no_tumor'
+        num_images: Maximum number of images to load
+        eval_label: 'all', 'stroke'/'1', or 'normal'/'0'
     """
-    seg_path = Path(dataset_config['segmentation_path'])
-    test_images_dir = seg_path / 'test' / 'images'
+    external_test_path = Path(dataset_config['external_test_path'])
+    images_dir = external_test_path / 'images'
+    labels_csv = external_test_path / 'labels.csv'
     
-    all_classes = ['glioma', 'meningioma', 'pituitary', 'no_tumor']
+    if not labels_csv.exists():
+        raise FileNotFoundError(f"Labels CSV not found: {labels_csv}")
+        
+    df = pd.read_csv(labels_csv)
     
-    # Determine which classes to load based on eval_class
-    if eval_class == 'all':
-        target_classes = all_classes
-    else:
-        target_classes = [eval_class]
+    # Filter based on eval_label
+    if eval_label in ['stroke', '1']:
+        filtered_df = df[df['Stroke'] == 1]
+        label_name = 'Stroke'
+    elif eval_label in ['normal', '0']:
+        filtered_df = df[df['Stroke'] == 0]
+        label_name = 'Normal'
+    else:  # 'all'
+        filtered_df = df
+        label_name = 'All'
+    
+    # Sample if needed
+    if len(filtered_df) > num_images:
+        filtered_df = filtered_df.sample(n=num_images, random_state=42)
     
     image_list = []
-    class_groups = {c: [] for c in target_classes}
+    print(f"[INFO] Loading {len(filtered_df)} {label_name} images...")
     
-    # Load tumor images
-    for img_path in sorted(test_images_dir.glob('*.jpg')):
-        fname = img_path.name
-        for cls_name in ['glioma', 'meningioma', 'pituitary']:
-            if cls_name in target_classes:
-                code = cls_name[:2]
-                if f"_{code}_" in fname:
-                    class_groups[cls_name].append(str(img_path))
-                    break
-                    
-    # Load no_tumor images if needed
-    if 'no_tumor' in target_classes:
-        base_dir = seg_path.parent
-        class_test_dir = base_dir / 'classification_task' / 'test' / 'no_tumor'
-        if class_test_dir.exists():
-            for img_path in sorted(class_test_dir.glob('*.jpg')):
-                class_groups['no_tumor'].append(str(img_path))
-                
-    # Sample balanced set
-    final_images = []
-    print(f"[INFO] Sampling ~{num_per_class} images per class (eval_class={eval_class}):")
-    for cls in target_classes:
-        avail = len(class_groups[cls])
-        count = min(avail, num_per_class)
-        sampled = random.sample(class_groups[cls], count)
-        final_images.extend([(p, cls) for p in sampled])
-        print(f"  - {cls}: {count}/{avail}")
-        
-    return final_images, target_classes
+    for _, row in filtered_df.iterrows():
+        image_id = str(row['image_id'])
+        img_path = images_dir / f"{image_id}.png"
+        if img_path.exists():
+            image_list.append((str(img_path), label_name))
+            
+    return image_list
+
+def load_brain_stroke_train_images(dataset_config, num_samples=16):
+    """Load training images for SHAP background data."""
+    processed_path = Path(dataset_config['processed_data_path'])
+    train_path = processed_path / 'train'
+    
+    image_list = []
+    # Load from all classes (Normal, Bleeding, Ischemia) for diverse background
+    for class_name in ['Normal', 'Bleeding', 'Ischemia']:
+        class_dir = train_path / class_name
+        if class_dir.exists():
+            class_images = list(class_dir.glob('*.png'))
+            # Sample a few from each class
+            sampled = random.sample(class_images, min(len(class_images), num_samples // 3))
+            image_list.extend([str(p) for p in sampled])
+    
+    return image_list
 
 def load_and_prepare_image(image_path, transform, device):
     image = cv2.imread(image_path)
@@ -187,10 +195,6 @@ def compute_fidelity(model, image_tensor, heatmap, pred_class, original_prob,
         soft_mask = soft_mask.expand(1, 3, 224, 224)
         
         # Combine: Keep important (image), blur unimportant (baseline)
-        # WAIT: The definition of Insertion/Deletion vs Fidelity can be confusing.
-        # Score Fidelity (as per consistency with Brain Stroke script):
-        # "How well top-k important pixels preserve the model's prediction probability."
-        # So we keep TOP-K (image) and mask REST (blur).
         masked_tensor = image_tensor * soft_mask + blurred_tensor * (1.0 - soft_mask)
         
         with torch.no_grad():
@@ -200,7 +204,6 @@ def compute_fidelity(model, image_tensor, heatmap, pred_class, original_prob,
             masked_class = np.argmax(probs)
             
         # Score Fidelity: 1 - |Prob_orig - Prob_masked|
-        # Ideally, if important pixels are kept, Prob_masked approx Prob_orig.
         score_fid = 1.0 - abs(original_prob - masked_prob)
         
         # Decision Fidelity: 1 if class preserved
@@ -249,16 +252,18 @@ def plot_metrics_summary(results_df, output_dir):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_config", default="configs/model.yaml")
-    parser.add_argument("--dataset_config", default="configs/datasets/brisc2025.yaml")
-    parser.add_argument("--alpha", type=float, default=0.70)
-    parser.add_argument("--gamma", type=float, default=0.9, help="Gamma correction factor for SHAM (default: 0.9)")
-    parser.add_argument("--num_images", type=int, default=65) # Total images (~17 per class)
-    parser.add_argument("--eval_class", type=str, default="all",
-                       choices=['all', 'glioma', 'meningioma', 'pituitary', 'no_tumor'],
-                       help="Which class to evaluate: 'all' or specific class")
-    parser.add_argument("--output_dir", default="results/brisc2025/fidelity_faithfulness")
+    parser.add_argument("--dataset_config", default="configs/datasets/brain_stroke.yaml")
+    parser.add_argument("--alpha", type=float, default=0.5)
+    parser.add_argument("--num_images", type=int, default=135)
+    parser.add_argument("--num_samples", type=int, default=None,
+                       help="Alias for --num_images")
+    parser.add_argument("--eval_label", type=str, default="stroke", 
+                       choices=['all', 'stroke', 'normal', '0', '1'],
+                       help="Which label to evaluate: 'all', 'stroke'/'1', or 'normal'/'0'")
+    parser.add_argument("--output_dir", default="results/brain_stroke/fidelity_faithfulness")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    effective_num_samples = args.num_samples if args.num_samples is not None else args.num_images
     
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -277,29 +282,30 @@ def main():
     model = load_model(
         model_name=model_cfg['model_name'], 
         num_classes=dataset_cfg['num_classes'], 
-        weights_path=model_cfg['weights']['brisc2025_best'], 
+        weights_path=model_cfg['weights']['brain_stroke_best'], 
         device=str(device)
     )
     target_layer = get_target_layer(model, model_cfg['model_name'])
     
     # Load Data
-    # Calculate samples per class based on eval_class
-    if args.eval_class == 'all':
-        num_per_class = args.num_images // 4 + 1  # Split evenly across 4 classes
-    else:
-        num_per_class = args.num_images  # Use all num_images for single class
-    
-    images, classes = load_brisc_test_images(dataset_cfg, num_per_class=num_per_class, eval_class=args.eval_class)
+    images = load_brain_stroke_test_images(
+        dataset_cfg,
+        num_images=effective_num_samples,
+        eval_label=args.eval_label
+    )
     
     # Setup Explainer
     print("[INFO] Initializing SHAP background...")
-    bg_paths = random.sample([p for p, c in images], min(len(images), 10))
+    # Load training images for diverse background data
+    train_bg_paths = load_brain_stroke_train_images(dataset_cfg, num_samples=16)
     bg_tensors = []
     transform = get_default_transforms()
-    for p in bg_paths:
+    for p in train_bg_paths:
         _, t = load_and_prepare_image(p, transform, device)
-        bg_tensors.append(t)
+        if t is not None:
+            bg_tensors.append(t)
     background_data = torch.cat(bg_tensors, dim=0)
+    print(f"[INFO] SHAP background data shape: {background_data.shape}")
     shap_explainer = create_sham_explainer(model, background_data, device)
     
     # Run Evaluation
@@ -315,17 +321,15 @@ def main():
         # Get Model Prediction
         pred_idx, pred_prob, pred_logit = get_model_prediction(model, img_tensor)
         
-        # Skip based on eval_class (similar to brain_stroke filtering)
-        class_names = ['glioma', 'meningioma', 'pituitary', 'no_tumor']
-        predicted_class = class_names[pred_idx]
-        
-        if args.eval_class != 'all':
-            # For specific class evaluation, skip if prediction doesn't match
-            if predicted_class != args.eval_class:
-                continue
+        # Skip based on eval_label and confidence
+        if args.eval_label in ['stroke', '1']:
+            # For stroke evaluation, skip Normal predictions
+            if pred_idx == 0: continue
+        elif args.eval_label in ['normal', '0']:
+            # For normal evaluation, skip Stroke predictions
+            if pred_idx != 0: continue
         # For 'all', don't skip based on prediction
         
-        # Skip if low confidence (consistent with brain_stroke evaluation)
         if pred_prob < 0.6: continue
         
         # Compute Heatmaps
@@ -333,7 +337,7 @@ def main():
             gc_hm, shap_hm = calculate_raw_heatmaps(
                 model, shap_explainer, img_tensor, pred_idx, target_layer, device
             )
-            sham_hm = calculate_sham(gc_hm, shap_hm, alpha=args.alpha, gamma=args.gamma)
+            sham_hm = calculate_sham(gc_hm, shap_hm, alpha=args.alpha)
             
             heatmaps = {
                 'gradcam': normalize_heatmap(gc_hm),
@@ -349,7 +353,7 @@ def main():
                 
                 # Fidelity
                 d_hm = hm.copy()
-                if m == 'sham': # Denoise SHAM for evaluation stability (relative threshold)
+                if m == 'sham': # Denoise SHAM for evaluation stability
                     d_hm[d_hm < 0.1 * d_hm.max()] = 0
                 score_fid, dec_fid = compute_fidelity(model, img_tensor, d_hm, pred_idx, pred_prob, device)
                 
@@ -367,6 +371,10 @@ def main():
             continue
             
     # Save Results
+    if not results:
+        print("[WARNING] No results generated (check confidence thresholds or data paths)")
+        return
+
     df = pd.DataFrame(results)
     df.to_csv(output_dir / "full_results.csv", index=False)
     

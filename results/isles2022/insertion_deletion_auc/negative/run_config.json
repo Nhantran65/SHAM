@@ -1,0 +1,11 @@
+{
+  "dataset":"isles2022_stratified",
+  "split":"test",
+  "eval_label":"negative",
+  "alpha":0.6,
+  "threshold":0.25,
+  "gamma":0.9,
+  "num_images":70,
+  "num_background":10,
+  "steps":50
+}

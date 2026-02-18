@@ -6,7 +6,7 @@ Evaluates whether the max activation pixel from SHAM explanations falls within
 the ground-truth lesion mask (with tolerance radius).
 
 Usage:
-    python src/pipelines/metrics/pointing_game_sham.py \\
+    python src/pipelines/metrics/brisc2025/pointing_game_sham.py \\
         --dataset_config configs/datasets/brisc2025.yaml \\
         --model_config configs/model.yaml \\
         --num_images 100 \\
@@ -15,6 +15,7 @@ Usage:
 
 import argparse
 import random
+import sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -27,6 +28,9 @@ import gc
 
 import torch
 from torch.utils.data import Dataset, DataLoader
+
+# Add project root to path
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent.parent))
 
 from src.core.model import load_model, get_target_layer
 from src.core.sham import create_sham_explainer, calculate_raw_heatmaps, calculate_sham
@@ -74,6 +78,18 @@ def load_ground_truth_mask(mask_path: str) -> np.ndarray:
     except Exception as e:
         print(f"  [WARNING] Error loading mask {mask_path}: {e}")
         return None
+
+
+def infer_brisc_class_from_name(img_path: Path) -> str:
+    """Infer BRISC class from filename convention."""
+    fname = img_path.name
+    if "_gl_" in fname:
+        return "glioma"
+    if "_me_" in fname:
+        return "meningioma"
+    if "_pi_" in fname:
+        return "pituitary"
+    return "unknown"
 
 
 def compute_pointing_game_hit_rate(heatmap: np.ndarray, gt_mask: np.ndarray, 
@@ -154,24 +170,41 @@ def main():
                        help='Path to model config YAML')
     parser.add_argument('--num_images', type=int, default=100,
                        help='Number of test images to evaluate')
+    parser.add_argument('--num_samples', type=int, default=None,
+                       help='Alias for --num_images')
     parser.add_argument('--tolerance_radius', type=int, default=5,
                        help='Tolerance radius (in pixels) for Pointing Game')
     parser.add_argument('--alpha', type=float, default=None,
                        help='Alpha value for SHAM. If not set, uses optimal alpha from config')
+    parser.add_argument(
+        '--eval_class',
+        type=str,
+        default='all',
+        choices=['all', 'glioma', 'meningioma', 'pituitary'],
+        help="Which class to evaluate for BRISC2025"
+    )
     parser.add_argument('--output_dir', type=str, default=None,
                        help='Output directory (default: results/{dataset}/pointing_game)')
+    parser.add_argument('--seed', type=int, default=42,
+                       help='Random seed for reproducible sampling')
     
     args = parser.parse_args()
+    effective_num_samples = args.num_samples if args.num_samples is not None else args.num_images
     
     # Load configs
     dataset_config = load_config(args.dataset_config)
     model_config = load_config(args.model_config)
     
     dataset_name = dataset_config['name']
+    model_name = model_config['model_name']
+    if dataset_name != 'brisc2025':
+        raise ValueError(
+            "This script is dataset-specific and only supports 'brisc2025'. "
+            f"Got: '{dataset_name}'."
+        )
     
     # Set output directory
     if args.output_dir is None:
-        model_name = model_config['model_name']
         args.output_dir = f"results/{dataset_name}/{model_name}/pointing_game"
     
     output_path = Path(args.output_dir)
@@ -180,13 +213,7 @@ def main():
     
     # Get alpha
     if args.alpha is None:
-        # Use dataset-specific optimal alpha or fall back to default
-        if dataset_name == 'brisc2025':
-            args.alpha = 0.7  # From optimization results
-        elif dataset_name == 'brain_stroke':
-            args.alpha = 0.5  # From optimization results
-        else:
-            args.alpha = model_config.get('sham', {}).get('default_alpha', 0.7)
+        args.alpha = 0.7  # From optimization results
     
     print(f"\n{'='*80}")
     print(f"SHAM Pointing Game Evaluation")
@@ -194,6 +221,7 @@ def main():
     print(f"Dataset: {dataset_name}")
     print(f"Model: {model_name}")
     print(f"Alpha: {args.alpha}")
+    print(f"Eval Class: {args.eval_class}")
     print(f"Tolerance Radius: {args.tolerance_radius} pixels")
     print(f"Output: {radius_dir}\n")
     
@@ -220,33 +248,28 @@ def main():
     
     print("[STEP 2] Loading test data...")
     
-    # Dataset-specific path resolution
-    if dataset_name == 'brisc2025':
-        seg_path = Path(dataset_config['segmentation_path'])
-        test_images_dir = seg_path / 'test' / 'images'
-        test_masks_dir = seg_path / 'test' / 'masks'
-        image_pattern = '*.jpg'
-        normal_class = 3  # no_tumor
-        print(f"[INFO] Loading BRISC2025 from: {test_images_dir}")
-        print(f"[INFO] Skipping class 3 (no_tumor) predictions")
-    else:
-        # Brain Stroke
-        test_data_path = Path(dataset_config['external_test_path'])
-        test_images_dir = test_data_path / 'images'
-        test_masks_dir = test_data_path / 'masks'
-        image_pattern = '*.png'
-        normal_class = 0  # Normal
-        print(f"[INFO] Loading Brain Stroke from: {test_images_dir}")
-        print(f"[INFO] Skipping class 0 (Normal) predictions")
+    # BRISC2025 path resolution
+    seg_path = Path(dataset_config['segmentation_path'])
+    test_images_dir = seg_path / 'test' / 'images'
+    test_masks_dir = seg_path / 'test' / 'masks'
+    image_pattern = '*.jpg'
+    normal_class = 3  # no_tumor
+    print(f"[INFO] Loading BRISC2025 from: {test_images_dir}")
+    print(f"[INFO] Skipping class 3 (no_tumor) predictions")
     
     # Load and shuffle images
     test_image_paths = sorted(test_images_dir.glob(image_pattern))
     
-    if dataset_name == 'brisc2025':
-        random.seed(42)
-        random.shuffle(test_image_paths)
+    random.seed(args.seed)
+    random.shuffle(test_image_paths)
+
+    if args.eval_class != 'all':
+        test_image_paths = [
+            p for p in test_image_paths
+            if infer_brisc_class_from_name(p) == args.eval_class
+        ]
     
-    test_image_paths = test_image_paths[:args.num_images]
+    test_image_paths = test_image_paths[:effective_num_samples]
     
     print(f"[INFO] Loaded {len(test_image_paths)} test images")
     
@@ -279,7 +302,7 @@ def main():
     skipped_normal = 0
     
     for idx, (images, _) in enumerate(tqdm(test_loader, desc="Evaluating SHAM")):
-        if processed_count >= args.num_images:
+        if processed_count >= effective_num_samples:
             break
         
         img_path = test_image_paths[idx]

@@ -1,0 +1,10 @@
+{
+  "dataset":"brisc2025",
+  "split":"test",
+  "eval_class":"pituitary",
+  "alpha":0.7,
+  "threshold":0.3,
+  "gamma":0.9,
+  "num_images":70,
+  "num_background":10
+}

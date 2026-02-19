@@ -1,0 +1,11 @@
+{
+  "dataset":"brisc2025",
+  "split":"test",
+  "alpha":0.7,
+  "threshold":0.3,
+  "gamma":0.9,
+  "num_mosaics_per_target":70,
+  "eval_class":"all",
+  "num_background":10,
+  "model_input_size":224
+}

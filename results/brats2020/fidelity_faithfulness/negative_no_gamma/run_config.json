@@ -1,0 +1,10 @@
+{
+  "dataset":"brats2020",
+  "split":"test",
+  "eval_label":"negative",
+  "alpha":0.5,
+  "threshold":0.4,
+  "gamma":1.0,
+  "num_images":70,
+  "num_background":10
+}

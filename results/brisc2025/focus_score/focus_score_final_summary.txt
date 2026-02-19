@@ -1,16 +1,16 @@
 ================================================================================
 METHOD     | CLASS           | AVG FOCUS SCORE          
 --------------------------------------------------------------------------------
-GRADCAM    | glioma          | 0.9402 ± 0.0370
-GRADCAM    | meningioma      | 0.9538 ± 0.0606
-GRADCAM    | no_tumor        | 0.9389 ± 0.0560
-GRADCAM    | pituitary       | 0.8603 ± 0.0788
-SHAP       | glioma          | 0.4999 ± 0.0002
+GRADCAM    | glioma          | 0.9394 ± 0.0358
+GRADCAM    | meningioma      | 0.9573 ± 0.0583
+GRADCAM    | no_tumor        | 0.9340 ± 0.0575
+GRADCAM    | pituitary       | 0.8609 ± 0.0771
+SHAP       | glioma          | 0.5002 ± 0.0001
 SHAP       | meningioma      | 0.5001 ± 0.0001
-SHAP       | no_tumor        | 0.0000 ± 0.0000
-SHAP       | pituitary       | 0.5002 ± 0.0002
-SHAM       | glioma          | 0.9700 ± 0.0322
-SHAM       | meningioma      | 0.9653 ± 0.0617
-SHAM       | no_tumor        | 0.9558 ± 0.0576
-SHAM       | pituitary       | 0.8673 ± 0.0850
+SHAP       | no_tumor        | 0.5002 ± 0.0001
+SHAP       | pituitary       | 0.5002 ± 0.0001
+SHAM       | glioma          | 0.9763 ± 0.0312
+SHAM       | meningioma      | 0.9729 ± 0.0589
+SHAM       | no_tumor        | 0.9499 ± 0.0602
+SHAM       | pituitary       | 0.8712 ± 0.0839
 ================================================================================

@@ -11,7 +11,6 @@ Measurements:
 import argparse
 import random
 import sys
-import os
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -23,18 +22,52 @@ from tqdm import tqdm
 from scipy.stats import spearmanr
 
 import torch
-import torch.nn as nn
 import torchvision.transforms.functional as F
-import torchvision.transforms as transforms
 
 # Add project root to path
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent.parent.parent))
 
 # Import project modules
 from src.core.model import load_model, get_target_layer
-from src.core.sham import create_sham_explainer, calculate_raw_heatmaps, calculate_sham, normalize_heatmap
+from src.core.sham import (
+    create_sham_explainer,
+    calculate_raw_heatmaps,
+    calculate_sham,
+    normalize_heatmap,
+)
 from src.utils.io_utils import load_config
 from src.utils.preprocessing import get_default_transforms
+
+
+def auc_trapz(y, x):
+    if hasattr(np, "trapezoid"):
+        return float(np.trapezoid(y, x))
+    return float(np.trapz(y, x))
+
+
+def collect_brisc_train_background_images(
+    dataset_config: dict, num_background: int, seed: int
+) -> list[str]:
+    """Collect SHAP background images from BRISC train split."""
+    data_root = Path(dataset_config.get("data_root", "datasets/brisc2025"))
+    classification_path = Path(dataset_config.get("classification_path", data_root / "classification_task"))
+    train_path = classification_path / "train"
+
+    classes = ["glioma", "meningioma", "pituitary", "no_tumor"]
+    image_paths = []
+
+    for cls_name in classes:
+        cls_dir = train_path / cls_name
+        if cls_dir.exists():
+            for img_path in sorted(cls_dir.glob("*.jpg")):
+                image_paths.append(str(img_path))
+
+    if len(image_paths) < num_background:
+        raise RuntimeError(
+            f"Requested num_background={num_background}, but only {len(image_paths)} train samples are available."
+        )
+    return random.Random(seed).sample(image_paths, num_background)
+
 
 def load_brisc_test_images(dataset_config, num_per_class=17, eval_class='all'):
     """Load test images balanced across classes or filtered by specific class.
@@ -134,8 +167,8 @@ def compute_faithfulness(model, image_tensor, heatmap, pred_class, original_logi
             patch_indices = np.random.choice(num_patches, size=num_patches_to_perturb, replace=False)
             
             perturbed_tensor = image_tensor.clone()
-            attr_sum = 0
-            
+            attr_sum = 0.0
+
             for idx in patch_indices:
                 r = idx // grid_size
                 c = idx % grid_size
@@ -147,7 +180,7 @@ def compute_faithfulness(model, image_tensor, heatmap, pred_class, original_logi
                 
                 # Sum attribution
                 if r_e <= heatmap.shape[0] and c_e <= heatmap.shape[1]:
-                    attr_sum += heatmap[r_s:r_e, c_s:c_e].sum()
+                    attr_sum += float(heatmap[r_s:r_e, c_s:c_e].sum())
             
             # Get perturbed logit
             with torch.no_grad():
@@ -212,9 +245,8 @@ def compute_fidelity(model, image_tensor, heatmap, pred_class, original_prob,
     # Calculate AUC
     x = np.array(top_k_percentiles) / 100.0
     dx = x[-1] - x[0]
-    score_auc = np.trapezoid(score_fid_list, x) / dx if dx > 0 else score_fid_list[0]
-    decision_auc = np.trapezoid(decision_fid_list, x) / dx if dx > 0 else decision_fid_list[0]
-    
+    score_auc = float(auc_trapz(score_fid_list, x) / dx) if dx > 0 else float(score_fid_list[0])
+    decision_auc = float(auc_trapz(decision_fid_list, x) / dx) if dx > 0 else float(decision_fid_list[0])
     return score_auc, decision_auc
 
 def plot_metrics_summary(results_df, output_dir):
@@ -243,25 +275,97 @@ def plot_metrics_summary(results_df, output_dir):
             plt.text(bar.get_x() + bar.get_width()/2, bar.get_height(), f'{val:.3f}', 
                     ha='center', va='bottom', fontweight='bold')
             
-        plt.savefig(output_dir / f'{metric}_comparison.png', dpi=300)
+        plt.savefig(output_dir / f"{metric}_comparison.png", dpi=300)
         plt.close()
 
+
+def write_detailed_summary(
+    results_df: pd.DataFrame,
+    output_dir: Path,
+    dataset_name: str,
+    split: str,
+    eval_class: str,
+    alpha: float,
+    threshold: float,
+    gamma: float,
+):
+    """Write detailed fidelity/faithfulness summary (aligned with BraTS/ISLES)."""
+    summary_lines = []
+    summary_lines.append("=" * 96)
+    summary_lines.append("BRISC2025 Fidelity/Faithfulness Summary")
+    summary_lines.append("=" * 96)
+    summary_lines.append(f"Dataset    : {dataset_name}")
+    summary_lines.append(f"Split      : {split}")
+    summary_lines.append(f"Eval class : {eval_class}")
+    summary_lines.append(f"Alpha      : {alpha}")
+    summary_lines.append(f"Threshold  : {threshold}")
+    summary_lines.append(f"Gamma      : {gamma}")
+    summary_lines.append("-" * 96)
+
+    grouped = results_df.groupby("method")[["faithfulness", "score_fidelity", "decision_fidelity"]].agg(
+        ["mean", "std"]
+    )
+    for method in ["gradcam", "shap", "sham"]:
+        if method not in grouped.index:
+            continue
+        row = grouped.loc[method]
+        summary_lines.append(
+            f"{method.upper():<8} | "
+            f"Faith={row[('faithfulness', 'mean')]:.4f} +- {row[('faithfulness', 'std')]:.4f} | "
+            f"ScoreFid={row[('score_fidelity', 'mean')]:.4f} +- {row[('score_fidelity', 'std')]:.4f} | "
+            f"DecFid={row[('decision_fidelity', 'mean')]:.4f} +- {row[('decision_fidelity', 'std')]:.4f}"
+        )
+
+    summary_lines.append("-" * 96)
+    summary_lines.append("By GT label")
+    if "gt_label" in results_df.columns:
+        grouped_gt = (
+            results_df.groupby(["gt_label", "method"])[["faithfulness", "score_fidelity", "decision_fidelity"]]
+            .agg(["mean", "std"])
+            .reset_index()
+        )
+        for gt in sorted(grouped_gt["gt_label"].unique()):
+            summary_lines.append(f"  gt_label={gt}")
+            sub = grouped_gt[grouped_gt["gt_label"] == gt]
+            for method in ["gradcam", "shap", "sham"]:
+                row = sub[sub["method"] == method]
+                if row.empty:
+                    continue
+                row = row.iloc[0]
+                summary_lines.append(
+                    f"    {method.upper():<8} | "
+                    f"Faith={row[('faithfulness', 'mean')]:.4f} | "
+                    f"ScoreFid={row[('score_fidelity', 'mean')]:.4f} | "
+                    f"DecFid={row[('decision_fidelity', 'mean')]:.4f}"
+                )
+
+    summary_lines.append("=" * 96)
+    with open(output_dir / "fidelity_faithfulness_final_summary.txt", "w") as f:
+        f.write("\n".join(summary_lines))
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="BRISC2025 Faithfulness and Fidelity")
     parser.add_argument("--model_config", default="configs/model.yaml")
     parser.add_argument("--dataset_config", default="configs/datasets/brisc2025.yaml")
-    parser.add_argument("--alpha", type=float, default=0.70)
-    parser.add_argument("--gamma", type=float, default=0.9, help="Gamma correction factor for SHAM (default: 0.9)")
-    parser.add_argument("--num_images", type=int, default=65) # Total images (~17 per class)
-    parser.add_argument("--num_samples", type=int, default=None,
-                       help="Alias for --num_images")
-    parser.add_argument("--eval_class", type=str, default="all",
-                       choices=['all', 'glioma', 'meningioma', 'pituitary', 'no_tumor'],
-                       help="Which class to evaluate: 'all' or specific class")
+    parser.add_argument("--split", default="test", choices=["val", "test"])
+    parser.add_argument("--alpha", type=float, default=0.70, help="Frozen default from optimization")
+    parser.add_argument("--threshold", type=float, default=0.3, help="Frozen threshold metadata from optimization")
+    parser.add_argument("--gamma", type=float, default=0.9)
+    parser.add_argument("--num_images", type=int, default=70)
+    parser.add_argument("--num_samples", type=int, default=None, help="Alias for --num_images")
+    parser.add_argument(
+        "--eval_class",
+        type=str,
+        default="all",
+        choices=["all", "glioma", "meningioma", "pituitary", "no_tumor"],
+        help="GT class pool to evaluate. Explanations are generated for model predictions.",
+    )
+    parser.add_argument("--num_background", type=int, default=10, help="Number of train images for SHAP background")
     parser.add_argument("--output_dir", default="results/brisc2025/fidelity_faithfulness")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-    effective_num_samples = args.num_samples if args.num_samples is not None else args.num_images
+    effective_num = args.num_samples if args.num_samples is not None else args.num_images
     
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -271,67 +375,59 @@ def main():
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     
-    # Load Configurations
     dataset_cfg = load_config(args.dataset_config)
     model_cfg = load_config(args.model_config)
-    
-    # Load Model
+    if dataset_cfg["name"] != "brisc2025":
+        raise ValueError(f"This script only supports brisc2025, got {dataset_cfg['name']}")
+
     print(f"[INFO] Loading model on {device}...")
     model = load_model(
-        model_name=model_cfg['model_name'], 
-        num_classes=dataset_cfg['num_classes'], 
-        weights_path=model_cfg['weights']['brisc2025_best'], 
-        device=str(device)
+        model_name=model_cfg["model_name"],
+        num_classes=dataset_cfg["num_classes"],
+        weights_path=model_cfg["weights"]["brisc2025_best"],
+        device=str(device),
     )
-    target_layer = get_target_layer(model, model_cfg['model_name'])
-    
+    target_layer = get_target_layer(model, model_cfg["model_name"])
+
     # Load Data
-    # Calculate samples per class based on eval_class
-    if args.eval_class == 'all':
-        num_per_class = effective_num_samples // 4 + 1  # Split evenly across 4 classes
+    if args.eval_class == "all":
+        num_per_class = effective_num // 4 + 1
     else:
-        num_per_class = effective_num_samples  # Use all requested samples for single class
-    
+        num_per_class = effective_num
     images, classes = load_brisc_test_images(dataset_cfg, num_per_class=num_per_class, eval_class=args.eval_class)
-    
-    # Setup Explainer
-    print("[INFO] Initializing SHAP background...")
-    bg_paths = random.sample([p for p, c in images], min(len(images), 10))
-    bg_tensors = []
+
+    # Setup Explainer - use train split for SHAP background (no data leakage)
+    print("[INFO] Initializing SHAP explainer...")
+    bg_paths = collect_brisc_train_background_images(
+        dataset_cfg,
+        num_background=args.num_background,
+        seed=args.seed,
+    )
     transform = get_default_transforms()
+    bg_tensors = []
     for p in bg_paths:
         _, t = load_and_prepare_image(p, transform, device)
-        bg_tensors.append(t)
+        if t is not None:
+            bg_tensors.append(t)
+    if not bg_tensors:
+        raise RuntimeError("No valid train background images were loaded for SHAP explainer.")
     background_data = torch.cat(bg_tensors, dim=0)
     shap_explainer = create_sham_explainer(model, background_data, device)
     
-    # Run Evaluation
     results = []
-    methods = ['gradcam', 'shap', 'sham']
-    
+    methods = ["gradcam", "shap", "sham"]
+    class_names = ["glioma", "meningioma", "pituitary", "no_tumor"]
+    class_to_idx = {c: i for i, c in enumerate(class_names)}
+
     print(f"\n[INFO] Starting evaluation on {len(images)} images...")
-    
-    for img_path, cls_name in tqdm(images):
+
+    for img_path, cls_name in tqdm(images, desc="Fidelity/Faithfulness"):
         _, img_tensor = load_and_prepare_image(img_path, transform, device)
-        if img_tensor is None: continue
-        
-        # Get Model Prediction
+        if img_tensor is None:
+            continue
+
         pred_idx, pred_prob, pred_logit = get_model_prediction(model, img_tensor)
-        
-        # Skip based on eval_class (similar to brain_stroke filtering)
-        class_names = ['glioma', 'meningioma', 'pituitary', 'no_tumor']
-        predicted_class = class_names[pred_idx]
-        
-        if args.eval_class != 'all':
-            # For specific class evaluation, skip if prediction doesn't match
-            if predicted_class != args.eval_class:
-                continue
-        # For 'all', don't skip based on prediction
-        
-        # Skip if low confidence (consistent with brain_stroke evaluation)
-        if pred_prob < 0.6: continue
-        
-        # Compute Heatmaps
+
         try:
             gc_hm, shap_hm = calculate_raw_heatmaps(
                 model, shap_explainer, img_tensor, pred_idx, target_layer, device
@@ -356,32 +452,67 @@ def main():
                     d_hm[d_hm < 0.1 * d_hm.max()] = 0
                 score_fid, dec_fid = compute_fidelity(model, img_tensor, d_hm, pred_idx, pred_prob, device)
                 
-                results.append({
-                    'image': Path(img_path).name,
-                    'class': cls_name,
-                    'method': m,
-                    'faithfulness': faith,
-                    'score_fidelity': score_fid,
-                    'decision_fidelity': dec_fid
-                })
+                results.append(
+                    {
+                        "image": Path(img_path).name,
+                        "method": m,
+                        "gt_label": class_to_idx[cls_name],
+                        "gt_class": cls_name,
+                        "pred_class": pred_idx,
+                        "pred_prob": pred_prob,
+                        "pred_logit": pred_logit,
+                        "faithfulness": faith,
+                        "score_fidelity": score_fid,
+                        "decision_fidelity": dec_fid,
+                    }
+                )
                 
         except Exception as e:
             print(f"Error processing {img_path}: {e}")
             continue
             
-    # Save Results
+    if not results:
+        raise RuntimeError("No fidelity results generated.")
+
     df = pd.DataFrame(results)
     df.to_csv(output_dir / "full_results.csv", index=False)
-    
-    # Calculate Summary
-    summary = df.groupby('method')[['faithfulness', 'score_fidelity', 'decision_fidelity']].agg(['mean', 'std'])
-    print("\n=== Evaluation Summary ===")
-    print(summary)
+    summary = df.groupby("method")[["faithfulness", "score_fidelity", "decision_fidelity"]].agg(["mean", "std"])
     summary.to_csv(output_dir / "summary_metrics.csv")
-    
-    # Generate Plots
+    summary_by_gt = df.groupby(["gt_label", "method"])[["faithfulness", "score_fidelity", "decision_fidelity"]].agg(
+        ["mean", "std"]
+    )
+    summary_by_gt.to_csv(output_dir / "summary_by_gt_label.csv")
+    summary_by_pred = df.groupby(["pred_class", "method"])[["faithfulness", "score_fidelity", "decision_fidelity"]].agg(
+        ["mean", "std"]
+    )
+    summary_by_pred.to_csv(output_dir / "summary_by_pred_class.csv")
+
+    pd.Series(
+        {
+            "dataset": dataset_cfg["name"],
+            "split": args.split,
+            "eval_class": args.eval_class,
+            "alpha": args.alpha,
+            "threshold": args.threshold,
+            "gamma": args.gamma,
+            "num_images": len(images),
+            "num_background": args.num_background,
+        }
+    ).to_json(output_dir / "run_config.json", indent=2)
+
+    write_detailed_summary(
+        results_df=df,
+        output_dir=output_dir,
+        dataset_name=dataset_cfg["name"],
+        split=args.split,
+        eval_class=args.eval_class,
+        alpha=args.alpha,
+        threshold=args.threshold,
+        gamma=args.gamma,
+    )
     plot_metrics_summary(df, output_dir)
-    print(f"\n[INFO] Results saved to {output_dir}")
+    print(summary)
+    print(f"[INFO] Results saved to {output_dir}")
 
 if __name__ == "__main__":
     main()

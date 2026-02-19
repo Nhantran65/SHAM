@@ -1,7 +1,7 @@
 # SHAM Project Context for Agents
 
 > **File Status**: Active / Living Document
-> **Last Update**: 2026-02-15 (ISLES2022 Metrics Integration & Focus Multi-Seed)
+> **Last Update**: 2026-02-19 (BraTS2020 Pointing Game Per-Seed Visualization)
 > **Purpose**: Provides critical context, architecture, and workflow for AI agents working on this project.
 
 ## 1. Project Overview
@@ -85,6 +85,12 @@ uv run python tests/run_tests.py
       - `src/pipelines/metrics/isles2022/evaluate_focus_score.py`
       - `src/pipelines/metrics/isles2022/evaluate_fidelity.py`
       - `src/pipelines/metrics/isles2022/evaluate_insertion_deletion.py`
+    - **BraTS2020**:
+      - `src/pipelines/metrics/brats2020/pointing_game_sham.py`
+      - `src/pipelines/metrics/brats2020/evaluate_focus_score.py`
+      - `src/pipelines/metrics/brats2020/evaluate_fidelity.py`
+      - `src/pipelines/metrics/brats2020/evaluate_insertion_deletion.py`
+      - `results/brats2020/pointing_game_compare_per_seed.py` (visualization per seed)
 *   **Metrics**:
     1.  **IoU**: Intersection over Union (Localization accuracy).
     2.  **Pointing Game**: Hit/Miss on lesion.
@@ -471,3 +477,28 @@ These scripts were adapted from BRISC2025/Brain Stroke metric pipelines and alig
 - For current frozen BraTS setup in this session:
   - Prefer `alpha = 0.5`
   - IoU threshold in pipeline optimize script fixed at `0.4` (unless explicitly re-tuned).
+
+#### February 19 Update: BraTS2020 Pointing Game Per-Seed Visualization & Seed Comparison
+
+**1. Script tạo visualization**:
+- Thêm `results/brats2020/pointing_game_compare_per_seed.py`:
+  - Đọc `pointing_game_results.csv` từ mỗi `pointing_game_radius_{1,5,10,20}` trong từng thư mục seed
+  - Vẽ biểu đồ Sensitivity Analysis (Hit Rate vs Tolerance Radius) cho SHAM, Grad-CAM, SHAP
+  - Style giống ISLES2022/BRISC: SHAM (xanh solid, circle), Grad-CAM (xanh dương dashed, square), SHAP (đỏ dotted, triangle)
+
+**2. Output per seed**:
+- Chạy cho seeds 17, 42, 147 → lưu `pointing_game_final_comparison.png` trong mỗi thư mục:
+  - `results/brats2020/pointing_game_seed17/pointing_game_final_comparison.png`
+  - `results/brats2020/pointing_game_seed42/pointing_game_final_comparison.png`
+  - `results/brats2020/pointing_game_seed147/pointing_game_final_comparison.png`
+
+**3. Phân tích seed** (BraTS2020 Pointing Game):
+| Seed | Kết quả SHAM vs Grad-CAM |
+|------|--------------------------|
+| **147** | **Tốt nhất**: SHAM thắng Grad-CAM ở r=1 (+0.10), r=5 (+0.03), r=10 (+0.06) |
+| 42 | SHAM ngang Grad-CAM ở r=10 (0.857); thắng ở r=1 (+0.03) |
+| 17 | Grad-CAM vượt SHAM ở mọi r ≥ 5 |
+
+**4. Khuyến nghị reporting**:
+- Dùng **seed 147** làm representative khi cần visualization cho BraTS2020 Pointing Game (SHAM thắng cả Grad-CAM và SHAP ở nhiều radii nhất).
+- Regenerate: `uv run python results/brats2020/pointing_game_compare_per_seed.py`

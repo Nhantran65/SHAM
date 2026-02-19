@@ -1,0 +1,16 @@
+{
+  "dataset":"brats2020",
+  "split":"test",
+  "alpha":0.5,
+  "threshold":0.4,
+  "gamma":0.9,
+  "num_images":70,
+  "num_background":10,
+  "tolerance_radius":5,
+  "gradcam_mean":0.7857142857,
+  "gradcam_std":0.4103259033,
+  "shap_mean":0.6857142857,
+  "shap_std":0.464230766,
+  "sham_mean":0.8142857143,
+  "sham_std":0.3888759311
+}

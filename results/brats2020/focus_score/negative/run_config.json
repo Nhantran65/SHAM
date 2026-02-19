@@ -1,0 +1,11 @@
+{
+  "dataset":"brats2020",
+  "split":"test",
+  "alpha":0.5,
+  "threshold":0.4,
+  "gamma":0.9,
+  "num_mosaics_per_target":70,
+  "target_label":"negative",
+  "num_background":10,
+  "model_input_size":224
+}

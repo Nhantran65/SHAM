@@ -1,0 +1,22 @@
+Evaluation Results for convnext_base on brats2020
+==================================================
+
+Accuracy: 0.8522
+Precision: 0.8144
+Recall: 0.8172
+F1-Score: 0.8158
+AUROC: 0.9237
+
+Confusion Matrix:
+[[ 867  306]
+ [ 323 2760]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+    no_tumor       0.73      0.74      0.73      1173
+   has_tumor       0.90      0.90      0.90      3083
+
+    accuracy                           0.85      4256
+   macro avg       0.81      0.82      0.82      4256
+weighted avg       0.85      0.85      0.85      4256

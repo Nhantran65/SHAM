@@ -19,6 +19,9 @@ import random
 from pathlib import Path
 import json
 import numpy as np
+import pandas as pd
+import h5py
+import cv2
 import torch
 from torch.utils.data import DataLoader
 import matplotlib
@@ -36,6 +39,46 @@ from src.core.sham import create_sham_explainer, calculate_raw_heatmaps, calcula
 from src.metrics.iou import calculate_iou, load_ground_truth_mask
 from src.utils.io_utils import load_config, save_json, save_text, create_output_directory
 from src.utils.preprocessing import get_default_transforms
+
+
+def _normalize_to_uint8(image_2d: np.ndarray) -> np.ndarray:
+    """Per-slice min-max normalization to uint8 [0, 255]."""
+    image_2d = image_2d.astype(np.float32)
+    min_val = float(image_2d.min())
+    max_val = float(image_2d.max())
+    if max_val > min_val:
+        image_2d = (image_2d - min_val) / (max_val - min_val)
+    else:
+        image_2d = np.zeros_like(image_2d, dtype=np.float32)
+    return (image_2d * 255.0).clip(0, 255).astype(np.uint8)
+
+
+def _load_brats_image_rgb_from_h5(h5_path: str, use_channel: int = 1) -> np.ndarray:
+    """Load BraTS MRI slice from HDF5 and convert selected channel to RGB image."""
+    with h5py.File(h5_path, "r") as f:
+        image_4ch = f["image"][:]  # (H, W, 4)
+    if image_4ch.ndim != 3 or use_channel >= image_4ch.shape[2]:
+        raise ValueError(f"Invalid image shape {image_4ch.shape} or channel index {use_channel}: {h5_path}")
+    gray = _normalize_to_uint8(image_4ch[:, :, use_channel])
+    return np.stack([gray, gray, gray], axis=-1)
+
+
+def _load_brats_mask_from_h5(h5_path: str, target_size: tuple[int, int] = (224, 224)) -> np.ndarray | None:
+    """Load BraTS lesion mask from HDF5 and convert to binary mask in [0,1]."""
+    try:
+        with h5py.File(h5_path, "r") as f:
+            mask_3ch = f["mask"][:]  # (H, W, 3)
+        if mask_3ch.ndim != 3:
+            return None
+        binary_mask = (mask_3ch.sum(axis=2) > 0).astype(np.float32)
+        if binary_mask.shape != target_size:
+            binary_mask = cv2.resize(
+                binary_mask, (target_size[1], target_size[0]), interpolation=cv2.INTER_NEAREST
+            )
+        return binary_mask
+    except Exception as exc:
+        print(f"[WARNING] Failed loading BraTS mask from {h5_path}: {exc}")
+        return None
 
 
 def _parse_brisc_seg_class_token(image_path: Path) -> str:
@@ -164,6 +207,45 @@ def _collect_samples(dataset_name: str, dataset_config: dict, args) -> tuple[lis
         del train_loader
         return image_paths, mask_paths, f"ISLES2022 stratified {args.split}"
 
+    if dataset_name == 'brats2020':
+        data_root = Path(dataset_config['data_root'])
+        hdf5_dir = data_root / dataset_config['hdf5_path']
+        split_key = f"{args.split}_metadata"
+        split_csv = data_root / dataset_config.get(split_key, f"{args.split}.csv")
+
+        if not split_csv.exists():
+            raise RuntimeError(f"BraTS split metadata not found: {split_csv}")
+        split_df = pd.read_csv(split_csv)
+        if 'target' not in split_df.columns:
+            raise RuntimeError(f"BraTS split metadata missing 'target' column: {split_csv}")
+
+        # Localization optimization should use lesion-positive samples only.
+        pos_df = split_df[split_df['target'] == 1].copy()
+        lesion_cols = {'label0_pxl_cnt', 'label1_pxl_cnt', 'label2_pxl_cnt'}
+        if lesion_cols.issubset(set(pos_df.columns)):
+            pos_df['tumor_pixels'] = (
+                pos_df['label0_pxl_cnt'] + pos_df['label1_pxl_cnt'] + pos_df['label2_pxl_cnt']
+            )
+            pos_df = pos_df[pos_df['tumor_pixels'] > 0]
+
+        available_pairs = []
+        for _, row in pos_df.iterrows():
+            h5_path = hdf5_dir / f"volume_{int(row['volume'])}_slice_{int(row['slice'])}.h5"
+            if h5_path.exists():
+                # Use same .h5 path for image and mask.
+                available_pairs.append((str(h5_path), str(h5_path)))
+
+        selected_pairs = _sample_exact_pairs(
+            available_pairs,
+            args.num_images,
+            args.seed,
+            f"BraTS2020 {args.split} split (positive with valid .h5)"
+        )
+        for img_path, mask_path in selected_pairs:
+            image_paths.append(img_path)
+            mask_paths.append(mask_path)
+        return image_paths, mask_paths, f"BraTS2020 {args.split} (positive only)"
+
     if dataset_name == 'brain_stroke' and args.split == 'val':
         processed_root = Path(dataset_config['processed_data_path'])
         split_root = processed_root / 'val'
@@ -236,6 +318,9 @@ def main():
     # Load configs
     dataset_config = load_config(args.dataset_config)
     model_config = load_config(args.model_config)
+    gamma_correction = float(model_config.get('sham', {}).get('gamma_correction', 1.0))
+    if 'sham' not in model_config or 'gamma_correction' not in model_config.get('sham', {}):
+        print("[INFO] model_config.sham.gamma_correction not found; using gamma=1.0")
     
     # Set output directory
     if args.output_dir is None:
@@ -280,29 +365,32 @@ def main():
             
     # Generic Dataset Wrapper
     from torch.utils.data import Dataset
-    import cv2
+    brats_use_channel = int(dataset_config.get('processing', {}).get('use_channel', 1))
     
     class GenericEvalDataset(Dataset):
-        def __init__(self, image_paths, transforms):
+        def __init__(self, image_paths, transforms, brats_channel=1):
             self.image_paths = image_paths
             self.transforms = transforms
+            self.brats_channel = brats_channel
             
         def __len__(self):
             return len(self.image_paths)
             
         def __getitem__(self, idx):
             img_path = self.image_paths[idx]
-            image = cv2.imread(img_path, cv2.IMREAD_COLOR)
-            if image is None:
-                raise ValueError(f"Failed to load image: {img_path}")
-                
-            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            if str(img_path).lower().endswith('.h5'):
+                image = _load_brats_image_rgb_from_h5(img_path, use_channel=self.brats_channel)
+            else:
+                image = cv2.imread(img_path, cv2.IMREAD_COLOR)
+                if image is None:
+                    raise ValueError(f"Failed to load image: {img_path}")
+                image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             
             img_tensor = self.transforms(image)
             
             return img_tensor, 0
             
-    test_dataset = GenericEvalDataset(test_images, transform)
+    test_dataset = GenericEvalDataset(test_images, transform, brats_channel=brats_use_channel)
     test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False, num_workers=16)
     
     # Initialize SHAP explainer
@@ -344,7 +432,10 @@ def main():
             pred_class = probs.argmax(dim=1).item()
             
         # Load ground truth mask
-        gt_mask = load_ground_truth_mask(mask_path)
+        if dataset_name == 'brats2020':
+            gt_mask = _load_brats_mask_from_h5(mask_path, target_size=(224, 224))
+        else:
+            gt_mask = load_ground_truth_mask(mask_path)
         if gt_mask is None:
             continue
         
@@ -359,11 +450,11 @@ def main():
             sham_heatmap = calculate_sham(
                 heatmap_gc, heatmap_s,
                 alpha=alpha,
-                gamma=model_config['sham']['gamma_correction']
+                gamma=gamma_correction
             )
             
             # Calculate IoU
-            iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.25)
+            iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.4)
             results[float(alpha)].append(iou_score)
     
     # Analyze results

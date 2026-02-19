@@ -35,6 +35,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.core.data_loader import get_dataloaders
 from src.core.brisc2025_loader import get_brisc2025_dataloaders
+from src.core.brats2020_loader import get_brats2020_dataloaders
 from src.core.isles2022_loader import get_isles2022_stratified_dataloaders
 from src.core.model import load_model_from_config
 from src.utils.io_utils import load_config, create_output_directory
@@ -299,6 +300,13 @@ def main():
             batch_size=args.batch_size,
             num_workers=args.num_workers
         )
+    elif dataset_name == 'brats2020':
+        logger.info("Using BraTS2020 HDF5 dataloader")
+        train_loader, val_loader, test_loader = get_brats2020_dataloaders(
+            dataset_config_path=args.dataset_config,
+            batch_size=args.batch_size,
+            num_workers=args.num_workers,
+        )
     elif dataset_name == 'isles2022_stratified':
         logger.info("Using ISLES2022 stratified dataloader")
         train_loader, val_loader, test_loader = get_isles2022_stratified_dataloaders(
@@ -326,7 +334,7 @@ def main():
     
     
     # Load Model
-    if dataset_name in ('brisc2025', 'isles2022_stratified'):
+    if dataset_name in ('brisc2025', 'isles2022_stratified', 'brats2020'):
         logger.info("Loading ConvNeXt_Base with ImageNet pretrained weights")
         model = timm.create_model(
             model_name=model_cfg['model_name'],

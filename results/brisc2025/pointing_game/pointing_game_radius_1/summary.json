@@ -1,0 +1,16 @@
+{
+  "dataset":"brisc2025",
+  "eval_class":"all",
+  "alpha":0.7,
+  "threshold":0.3,
+  "gamma":0.9,
+  "num_images":70,
+  "num_background":8,
+  "tolerance_radius":1,
+  "gradcam_mean":0.2428571429,
+  "gradcam_std":0.4288094577,
+  "shap_mean":0.4857142857,
+  "shap_std":0.4997958767,
+  "sham_mean":0.3714285714,
+  "sham_std":0.4831867007
+}

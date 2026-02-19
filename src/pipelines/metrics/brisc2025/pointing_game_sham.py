@@ -5,6 +5,8 @@ SHAM Pointing Game Metric Evaluation
 Evaluates whether the max activation pixel from SHAM explanations falls within
 the ground-truth lesion mask (with tolerance radius).
 
+Aligned with ISLES2022/BraTS2020: train split for SHAP background, gamma, no skip-by-prediction.
+
 Usage:
     python src/pipelines/metrics/brisc2025/pointing_game_sham.py \\
         --dataset_config configs/datasets/brisc2025.yaml \\
@@ -24,7 +26,6 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from tqdm import tqdm
-import gc
 
 import torch
 from torch.utils.data import Dataset, DataLoader
@@ -36,6 +37,11 @@ from src.core.model import load_model, get_target_layer
 from src.core.sham import create_sham_explainer, calculate_raw_heatmaps, calculate_sham
 from src.utils.io_utils import load_config, create_output_directory
 from src.utils.preprocessing import get_default_transforms
+
+try:
+    from .evaluate_fidelity import collect_brisc_train_background_images
+except ImportError:
+    from evaluate_fidelity import collect_brisc_train_background_images
 
 
 class GenericEvalDataset(Dataset):
@@ -90,6 +96,36 @@ def infer_brisc_class_from_name(img_path: Path) -> str:
     if "_pi_" in fname:
         return "pituitary"
     return "unknown"
+
+
+def collect_brisc_positive_pairs(
+    dataset_config: dict,
+    num_images: int,
+    seed: int,
+    eval_class: str,
+) -> list[tuple[str, str]]:
+    """Collect (image_path, mask_path) pairs for tumor classes with valid masks."""
+    seg_path = Path(dataset_config["segmentation_path"])
+    test_images_dir = seg_path / "test" / "images"
+    test_masks_dir = seg_path / "test" / "masks"
+
+    pairs = []
+    for img_path in sorted(test_images_dir.glob("*.jpg")):
+        cls_name = infer_brisc_class_from_name(img_path)
+        if eval_class != "all" and cls_name != eval_class:
+            continue
+        if cls_name == "unknown":
+            continue
+        mask_path = test_masks_dir / f"{img_path.stem}.png"
+        if mask_path.exists():
+            pairs.append((str(img_path), str(mask_path)))
+
+    if len(pairs) < num_images:
+        raise RuntimeError(
+            f"Requested num_images={num_images}, but only {len(pairs)} positive samples "
+            f"with valid masks for eval_class={eval_class}."
+        )
+    return random.Random(seed).sample(pairs, num_images)
 
 
 def compute_pointing_game_hit_rate(heatmap: np.ndarray, gt_mask: np.ndarray, 
@@ -172,16 +208,20 @@ def main():
                        help='Number of test images to evaluate')
     parser.add_argument('--num_samples', type=int, default=None,
                        help='Alias for --num_images')
-    parser.add_argument('--tolerance_radius', type=int, default=5,
+    parser.add_argument('--num_background', type=int, default=8,
+                       help='Number of train images for SHAP background')
+    parser.add_argument('--tolerance_radius', type=int, default=10,
                        help='Tolerance radius (in pixels) for Pointing Game')
-    parser.add_argument('--alpha', type=float, default=None,
-                       help='Alpha value for SHAM. If not set, uses optimal alpha from config')
+    parser.add_argument('--alpha', type=float, default=0.70)
+    parser.add_argument('--threshold', type=float, default=0.3,
+                       help='Frozen threshold metadata from optimization')
+    parser.add_argument('--gamma', type=float, default=0.9)
     parser.add_argument(
         '--eval_class',
         type=str,
         default='all',
         choices=['all', 'glioma', 'meningioma', 'pituitary'],
-        help="Which class to evaluate for BRISC2025"
+        help="Which class to evaluate for BRISC2025",
     )
     parser.add_argument('--output_dir', type=str, default=None,
                        help='Output directory (default: results/{dataset}/pointing_game)')
@@ -189,41 +229,33 @@ def main():
                        help='Random seed for reproducible sampling')
     
     args = parser.parse_args()
-    effective_num_samples = args.num_samples if args.num_samples is not None else args.num_images
-    
-    # Load configs
+    effective_num = args.num_samples if args.num_samples is not None else args.num_images
+
     dataset_config = load_config(args.dataset_config)
     model_config = load_config(args.model_config)
-    
-    dataset_name = dataset_config['name']
-    model_name = model_config['model_name']
-    if dataset_name != 'brisc2025':
-        raise ValueError(
-            "This script is dataset-specific and only supports 'brisc2025'. "
-            f"Got: '{dataset_name}'."
-        )
-    
-    # Set output directory
+    dataset_name = dataset_config["name"]
+    model_name = model_config["model_name"]
+    if dataset_name != "brisc2025":
+        raise ValueError(f"This script only supports brisc2025, got {dataset_name}")
+
     if args.output_dir is None:
-        args.output_dir = f"results/{dataset_name}/{model_name}/pointing_game"
-    
-    output_path = Path(args.output_dir)
-    radius_dir = output_path / f"pointing_game_radius_{args.tolerance_radius}"
-    create_output_directory(radius_dir)
-    
-    # Get alpha
-    if args.alpha is None:
-        args.alpha = 0.7  # From optimization results
-    
+        args.output_dir = f"results/{dataset_name}/pointing_game"
+    output_dir = Path(args.output_dir) / f"pointing_game_radius_{args.tolerance_radius}"
+    create_output_directory(output_dir)
+
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+
     print(f"\n{'='*80}")
-    print(f"SHAM Pointing Game Evaluation")
+    print("SHAM Pointing Game Evaluation")
     print(f"{'='*80}\n")
     print(f"Dataset: {dataset_name}")
     print(f"Model: {model_name}")
-    print(f"Alpha: {args.alpha}")
+    print(f"Alpha: {args.alpha}  Threshold: {args.threshold}  Gamma: {args.gamma}")
     print(f"Eval Class: {args.eval_class}")
-    print(f"Tolerance Radius: {args.tolerance_radius} pixels")
-    print(f"Output: {radius_dir}\n")
+    print(f"Tolerance Radius: {args.tolerance_radius} px")
+    print(f"Output: {output_dir}\n")
     
     print("[STEP 1] Loading model...")
     
@@ -245,119 +277,81 @@ def main():
         device=str(device)
     )
     model.eval()
+    target_layer = get_target_layer(model, model_name)
     
-    print("[STEP 2] Loading test data...")
-    
-    # BRISC2025 path resolution
-    seg_path = Path(dataset_config['segmentation_path'])
-    test_images_dir = seg_path / 'test' / 'images'
-    test_masks_dir = seg_path / 'test' / 'masks'
-    image_pattern = '*.jpg'
-    normal_class = 3  # no_tumor
-    print(f"[INFO] Loading BRISC2025 from: {test_images_dir}")
-    print(f"[INFO] Skipping class 3 (no_tumor) predictions")
-    
-    # Load and shuffle images
-    test_image_paths = sorted(test_images_dir.glob(image_pattern))
-    
-    random.seed(args.seed)
-    random.shuffle(test_image_paths)
-
-    if args.eval_class != 'all':
-        test_image_paths = [
-            p for p in test_image_paths
-            if infer_brisc_class_from_name(p) == args.eval_class
-        ]
-    
-    test_image_paths = test_image_paths[:effective_num_samples]
-    
-    print(f"[INFO] Loaded {len(test_image_paths)} test images")
-    
-    # Create dataset
-    transforms = get_default_transforms()
-    test_dataset = GenericEvalDataset(
-        image_paths=[str(p) for p in test_image_paths],
-        transforms=transforms
+    print("[STEP 2] Loading positive (tumor) image/mask pairs...")
+    pairs = collect_brisc_positive_pairs(
+        dataset_config, num_images=effective_num, seed=args.seed, eval_class=args.eval_class
     )
+    image_paths = [p[0] for p in pairs]
+    mask_paths = [p[1] for p in pairs]
+    print(f"[INFO] Loaded {len(pairs)} tumor samples (eval_class={args.eval_class})")
+    
+    transforms = get_default_transforms()
+    test_dataset = GenericEvalDataset(image_paths=image_paths, transforms=transforms)
     test_loader = DataLoader(test_dataset, batch_size=1, shuffle=False)
     
     print("[STEP 3] Initializing SHAP explainer...")
     
-    # Use a few test images as background
-    background_data = torch.stack([test_dataset[i][0] for i in range(min(8, len(test_dataset)))])
-    background_data = background_data.to(device)
-    
+    # SHAP background from train split
+    bg_paths = collect_brisc_train_background_images(
+        dataset_config, num_background=args.num_background, seed=args.seed
+    )
+    bg_dataset = GenericEvalDataset(
+        image_paths=bg_paths,
+        transforms=transforms,
+    )
+    background_data = torch.stack([bg_dataset[i][0] for i in range(len(bg_dataset))]).to(device)
     shap_explainer = create_sham_explainer(model, background_data, device)
-    target_layer = get_target_layer(model, model_name)
     
-    print(f"\n[STEP 4] Evaluating {len(test_image_paths)} images...\n")
+    print(f"\n[STEP 4] Evaluating {len(pairs)} images...\n")
     
     grad_cam_hits = []
     shap_hits = []
     sham_hits = []
+    per_image_rows = []
     
-    processed_count = 0
-    skipped_misclassified = 0
-    skipped_no_mask = 0
-    skipped_normal = 0
-    
-    for idx, (images, _) in enumerate(tqdm(test_loader, desc="Evaluating SHAM")):
-        if processed_count >= effective_num_samples:
-            break
-        
-        img_path = test_image_paths[idx]
+    for idx, (images, _) in enumerate(tqdm(test_loader, desc="Pointing Game")):
         images = images.to(device)
-        
-        # Get prediction
         with torch.no_grad():
             outputs = model(images)
             probs = torch.softmax(outputs, dim=1)
             pred_class = torch.argmax(probs, dim=1).item()
+            pred_prob = probs[0, pred_class].item()
         
-        # Skip normal/no_tumor predictions
-        if pred_class == normal_class:
-            skipped_normal += 1
-            continue
-        
-        # Check if mask exists
-        mask_path = test_masks_dir / f"{img_path.stem}.png"
-        gt_mask = load_ground_truth_mask(str(mask_path))
-        
+        gt_mask = load_ground_truth_mask(mask_paths[idx])
         if gt_mask is None:
-            skipped_no_mask += 1
             continue
         
-        try:
-            # Compute heatmaps
-            gc_heatmap, shap_heatmap = calculate_raw_heatmaps(
-                model, shap_explainer, images, pred_class, target_layer, device
-            )
-            # Disable denoising to match old script logic (denoise_threshold=0)
-            sham_heatmap = calculate_sham(gc_heatmap, shap_heatmap, alpha=args.alpha, denoise_threshold=0)
-            
-            # Compute Pointing Game for all three methods
-            hit_gc = compute_pointing_game_hit_rate(gc_heatmap, gt_mask, args.tolerance_radius)
-            hit_s = compute_pointing_game_hit_rate(shap_heatmap, gt_mask, args.tolerance_radius)
-            hit_sham = compute_pointing_game_hit_rate(sham_heatmap, gt_mask, args.tolerance_radius)
-            
-            grad_cam_hits.append(hit_gc)
-            shap_hits.append(hit_s)
-            sham_hits.append(hit_sham)
-            
-            processed_count += 1
-            gc.collect()
+        gc_heatmap, shap_heatmap = calculate_raw_heatmaps(
+            model, shap_explainer, images, pred_class, target_layer, device
+        )
+        sham_heatmap = calculate_sham(
+            gc_heatmap, shap_heatmap,
+            alpha=args.alpha, gamma=args.gamma, denoise_threshold=0.0
+        )
         
-        except Exception as e:
-            print(f"  ⚠️ Error processing image {img_path.name}: {e}")
-            continue
+        hit_gc = compute_pointing_game_hit_rate(gc_heatmap, gt_mask, args.tolerance_radius)
+        hit_s = compute_pointing_game_hit_rate(shap_heatmap, gt_mask, args.tolerance_radius)
+        hit_sham = compute_pointing_game_hit_rate(sham_heatmap, gt_mask, args.tolerance_radius)
+        
+        grad_cam_hits.append(hit_gc)
+        shap_hits.append(hit_s)
+        sham_hits.append(hit_sham)
+        per_image_rows.append({
+            "image_id": Path(mask_paths[idx]).stem,
+            "pred_class": pred_class,
+            "pred_prob": pred_prob,
+            "hit_gradcam": hit_gc,
+            "hit_shap": hit_s,
+            "hit_sham": hit_sham,
+        })
     
+    if not per_image_rows:
+        raise RuntimeError("No valid samples were processed.")
+
     print(f"\n[STEP 5] Computing summary statistics...")
-    print(f"[INFO] Processed {processed_count} images")
-    print(f"[INFO] Skipped: {skipped_normal} (normal) | {skipped_misclassified} (misclassified) | {skipped_no_mask} (no mask)")
-    
-    if processed_count == 0:
-        print("[ERROR] No images were processed. Check test data paths.")
-        return
+    print(f"[INFO] Processed {len(per_image_rows)} images")
     
     results_summary = {
         'gc_hit_rate_mean': np.mean(grad_cam_hits),
@@ -369,28 +363,38 @@ def main():
     }
     
     # Create DataFrame
-    df_results = pd.DataFrame({
-        'Grad-CAM': {
-            'mean_hit_rate': results_summary['gc_hit_rate_mean'],
-            'std_hit_rate': results_summary['gc_hit_rate_std']
-        },
-        'SHAP': {
-            'mean_hit_rate': results_summary['s_hit_rate_mean'],
-            'std_hit_rate': results_summary['s_hit_rate_std']
-        },
-        'SHAM': {
-            'mean_hit_rate': results_summary['gs_hit_rate_mean'],
-            'std_hit_rate': results_summary['gs_hit_rate_std']
-        }
-    }).T
-    
-    # Save CSV
-    csv_path = radius_dir / 'pointing_game_results.csv'
-    df_results.to_csv(csv_path)
-    print(f"[INFO] Results saved to: {csv_path}\n")
-    print(df_results)
+    summary = {
+        "dataset": dataset_name,
+        "eval_class": args.eval_class,
+        "alpha": args.alpha,
+        "threshold": args.threshold,
+        "gamma": args.gamma,
+        "num_images": len(per_image_rows),
+        "num_background": args.num_background,
+        "tolerance_radius": args.tolerance_radius,
+        "gradcam_mean": results_summary["gc_hit_rate_mean"],
+        "gradcam_std": results_summary["gc_hit_rate_std"],
+        "shap_mean": results_summary["s_hit_rate_mean"],
+        "shap_std": results_summary["s_hit_rate_std"],
+        "sham_mean": results_summary["gs_hit_rate_mean"],
+        "sham_std": results_summary["gs_hit_rate_std"],
+    }
+
+    per_image_df = pd.DataFrame(per_image_rows)
+    per_image_df.to_csv(output_dir / "pointing_game_per_image.csv", index=False)
+    pd.DataFrame({
+        "method": ["Grad-CAM", "SHAP", "SHAM"],
+        "mean_hit_rate": [results_summary["gc_hit_rate_mean"], results_summary["s_hit_rate_mean"], results_summary["gs_hit_rate_mean"]],
+        "std_hit_rate": [results_summary["gc_hit_rate_std"], results_summary["s_hit_rate_std"], results_summary["gs_hit_rate_std"]],
+    }).to_csv(output_dir / "pointing_game_results.csv", index=False)
+    pd.Series(summary).to_json(output_dir / "summary.json", indent=2)
+    print(pd.DataFrame({
+        "method": ["Grad-CAM", "SHAP", "SHAM"],
+        "mean_hit_rate": [results_summary["gc_hit_rate_mean"], results_summary["s_hit_rate_mean"], results_summary["gs_hit_rate_mean"]],
+        "std_hit_rate": [results_summary["gc_hit_rate_std"], results_summary["s_hit_rate_std"], results_summary["gs_hit_rate_std"]],
+    }).to_string())
     print()
-    
+
     # Save summary text
     summary_text = f"""
 {'='*80}
@@ -399,8 +403,8 @@ SHAM Pointing Game Evaluation Results
 
 Dataset: {dataset_name}
 Model: {model_name}
-Alpha: {args.alpha}
-Number of Images Evaluated: {processed_count}
+Alpha: {args.alpha}  Threshold: {args.threshold}  Gamma: {args.gamma}
+Number of Images Evaluated: {len(per_image_rows)}
 Tolerance Radius: {args.tolerance_radius} pixels
 
 {'='*80}
@@ -417,7 +421,7 @@ Interpretation: Hit rate (%) where the max activation pixel falls within
 {'='*80}
 """
     
-    summary_file = radius_dir / 'evaluation_summary.txt'
+    summary_file = output_dir / 'evaluation_summary.txt'
     with open(summary_file, 'w') as f:
         f.write(summary_text)
     print(summary_text)
@@ -427,12 +431,12 @@ Interpretation: Hit rate (%) where the max activation pixel falls within
     
     plot_all_metrics_summary(
         results_summary,
-        radius_dir / 'all_metrics_summary.png',
+        output_dir / 'pointing_game_summary.png',
         args.tolerance_radius
     )
     
     print(f"\n{'='*80}")
-    print(f"All outputs saved to: {radius_dir}")
+    print(f"All outputs saved to: {output_dir}")
     print(f"{'='*80}\n")
 
 

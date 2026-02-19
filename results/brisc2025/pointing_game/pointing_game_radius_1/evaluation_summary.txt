@@ -5,8 +5,8 @@ SHAM Pointing Game Evaluation Results
 
 Dataset: brisc2025
 Model: convnext_base
-Alpha: 0.7
-Number of Images Evaluated: 100
+Alpha: 0.7  Threshold: 0.3  Gamma: 0.9
+Number of Images Evaluated: 70
 Tolerance Radius: 1 pixels
 
 ================================================================================
@@ -14,9 +14,9 @@ POINTING GAME HIT RATE (Higher is Better)
 ================================================================================
 Metric Value: Mean ± Std. Dev.
 
-- Grad-CAM:   0.3100 ± 0.4625
-- SHAP:       0.4900 ± 0.4999
-- SHAM:       0.4400 ± 0.4964
+- Grad-CAM:   0.2429 ± 0.4288
+- SHAP:       0.4857 ± 0.4998
+- SHAM:       0.3714 ± 0.4832
 
 Interpretation: Hit rate (%) where the max activation pixel falls within
 (or within 1px of) the actual lesion area.

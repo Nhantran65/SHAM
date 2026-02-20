@@ -1,0 +1,22 @@
+Evaluation Results for resnet101 on isles2022_stratified
+==================================================
+
+Accuracy: 0.7085
+Precision: 0.7564
+Recall: 0.6850
+F1-Score: 0.6767
+AUROC: 0.7894
+
+Confusion Matrix:
+[[ 44  57]
+ [  8 114]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+    negative       0.85      0.44      0.58       101
+    positive       0.67      0.93      0.78       122
+
+    accuracy                           0.71       223
+   macro avg       0.76      0.69      0.68       223
+weighted avg       0.75      0.71      0.69       223

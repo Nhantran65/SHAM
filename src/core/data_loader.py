@@ -171,10 +171,12 @@ def get_dataloaders(
     if labels_csv.exists():
         # Read labels from CSV
         df = pd.read_csv(labels_csv)
+        # Support both 'images' and 'PNG' subfolder (dataset-dependent)
+        img_subdir = 'images' if (external_test_path / 'images').exists() else 'PNG'
         for _, row in df.iterrows():
             image_id = str(row['image_id'])
             stroke_label = int(row['Stroke'])
-            image_path = external_test_path / 'PNG' / f"{image_id}.png"
+            image_path = external_test_path / img_subdir / f"{image_id}.png"
             
             if image_path.exists():
                 test_images.append(str(image_path))

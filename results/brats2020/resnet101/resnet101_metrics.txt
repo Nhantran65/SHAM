@@ -1,0 +1,22 @@
+Evaluation Results for resnet101 on brats2020
+==================================================
+
+Accuracy: 0.8092
+Precision: 0.7711
+Recall: 0.8202
+F1-Score: 0.7837
+AUROC: 0.8871
+
+Confusion Matrix:
+[[ 991  182]
+ [ 630 2453]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+    no_tumor       0.61      0.84      0.71      1173
+   has_tumor       0.93      0.80      0.86      3083
+
+    accuracy                           0.81      4256
+   macro avg       0.77      0.82      0.78      4256
+weighted avg       0.84      0.81      0.82      4256

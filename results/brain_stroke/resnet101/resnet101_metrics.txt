@@ -1,0 +1,22 @@
+Evaluation Results for resnet101 on brain_stroke
+==================================================
+
+Accuracy: 0.9250
+Precision: 0.9322
+Recall: 0.9027
+F1-Score: 0.9149
+AUROC: 0.9607
+
+Confusion Matrix:
+[[127   3]
+ [ 12  58]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+   No Stroke       0.91      0.98      0.94       130
+      Stroke       0.95      0.83      0.89        70
+
+    accuracy                           0.93       200
+   macro avg       0.93      0.90      0.91       200
+weighted avg       0.93      0.93      0.92       200

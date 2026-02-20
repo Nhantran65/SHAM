@@ -191,6 +191,15 @@ def main():
             num_workers=4,
         )
 
+    # Check for empty test set
+    num_test = len(test_loader.dataset)
+    if num_test == 0:
+        logger.error(
+            f"Test set is empty ({num_test} samples). "
+            f"Cannot evaluate. Check dataset path and structure (e.g. labels.csv, images/ or PNG/)."
+        )
+        sys.exit(1)
+
     # Load Model
     # Important: Load weights specific to the dataset
     weights_key = f'{dataset_name}_best'
@@ -210,14 +219,29 @@ def main():
         device=torch.device(args.device),
         num_classes=dataset_cfg['num_classes']
     )
-    
+
+    # Brain stroke: model has 3 classes (Normal, Bleeding, Ischemia) but external test is binary (No Stroke, Stroke)
+    # Map: pred 0 -> No Stroke (0), pred 1 or 2 -> Stroke (1)
+    eval_num_classes = dataset_cfg['num_classes']
+    eval_class_names = dataset_cfg['classes']
+    if dataset_name == 'brain_stroke' and probs.shape[1] == 3:
+        logger.info("Mapping 3-class model output to binary (No Stroke vs Stroke) for external test")
+        preds = (preds >= 1).astype(np.int64)  # 1 if Bleeding or Ischemia
+        probs_binary = np.column_stack([
+            1 - (probs[:, 1] + probs[:, 2]),  # P(No Stroke) = 1 - P(Stroke)
+            probs[:, 1] + probs[:, 2]        # P(Stroke) = P(Bleeding) + P(Ischemia)
+        ])
+        probs = probs_binary
+        eval_num_classes = 2
+        eval_class_names = ['No Stroke', 'Stroke']
+
     # Calculate Metrics
     acc = accuracy_score(labels, preds)
     prec = precision_score(labels, preds, average='macro', zero_division=0)
     rec = recall_score(labels, preds, average='macro', zero_division=0)
     f1 = f1_score(labels, preds, average='macro', zero_division=0)
     try:
-        if dataset_cfg['num_classes'] == 2:
+        if eval_num_classes == 2:
             # Binary AUROC expects scores for the positive class.
             positive_scores = probs[:, 1] if probs.ndim == 2 and probs.shape[1] >= 2 else probs.reshape(-1)
             auroc = roc_auc_score(labels, positive_scores)
@@ -226,9 +250,8 @@ def main():
     except Exception as exc:
         logger.warning(f"Failed to compute AUROC: {exc}")
         auroc = 0.0
-        
+
     cm = confusion_matrix(labels, preds)
-    class_names = dataset_cfg['classes']
     
     # Save Metrics to Text File
     metrics_file = output_dir / f"{model_cfg['model_name']}_metrics.txt"
@@ -243,15 +266,15 @@ def main():
         f.write("Confusion Matrix:\n")
         f.write(str(cm))
         f.write("\n\nClassification Report:\n")
-        f.write(classification_report(labels, preds, target_names=class_names))
+        f.write(classification_report(labels, preds, target_names=eval_class_names))
         
     logger.info(f"Metrics saved to {metrics_file}")
     
     # Plotting
-    plot_confusion_matrix(cm, class_names, output_dir / f"{model_cfg['model_name']}_confusion_matrix.png")
+    plot_confusion_matrix(cm, eval_class_names, output_dir / f"{model_cfg['model_name']}_confusion_matrix.png")
     logger.info("Confusion matrix plotted")
     
-    plot_roc_curver(labels, probs, dataset_cfg['num_classes'], class_names, output_dir / f"{model_cfg['model_name']}_roc_curve.png")
+    plot_roc_curver(labels, probs, eval_num_classes, eval_class_names, output_dir / f"{model_cfg['model_name']}_roc_curve.png")
     logger.info("ROC curve plotted")
     
     print("\n" + "="*50)

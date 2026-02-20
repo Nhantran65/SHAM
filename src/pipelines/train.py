@@ -37,7 +37,6 @@ from src.core.data_loader import get_dataloaders
 from src.core.brisc2025_loader import get_brisc2025_dataloaders
 from src.core.brats2020_loader import get_brats2020_dataloaders
 from src.core.isles2022_loader import get_isles2022_stratified_dataloaders
-from src.core.model import load_model_from_config
 from src.utils.io_utils import load_config, create_output_directory
 
 # Setup Logging
@@ -275,8 +274,8 @@ def main():
     parser = argparse.ArgumentParser(description='SHAM Model Training Pipeline')
     parser.add_argument('--dataset_config', type=str, required=True, help='Path to dataset config yaml')
     parser.add_argument('--model_config', type=str, required=True, help='Path to model config yaml')
-    parser.add_argument('--epochs', type=int, default=50)
-    parser.add_argument('--batch_size', type=int, default=32)
+    parser.add_argument('--epochs', type=int, default=10)
+    parser.add_argument('--batch_size', type=int, default=64)
     parser.add_argument('--lr', type=float, default=1e-4)
     parser.add_argument('--num_workers', type=int, default=8)
     parser.add_argument('--output_dir', type=str, default=None)
@@ -333,21 +332,13 @@ def main():
         logger.info("Skipping class weights (BRISC2025 is balanced)")
     
     
-    # Load Model
-    if dataset_name in ('brisc2025', 'isles2022_stratified', 'brats2020'):
-        logger.info("Loading ConvNeXt_Base with ImageNet pretrained weights")
-        model = timm.create_model(
-            model_name=model_cfg['model_name'],
-            pretrained=True, 
-            num_classes=dataset_cfg['num_classes']
-        )
-    else:
-        model = load_model_from_config(
-            dataset_config_path=args.dataset_config,
-            model_config_path=args.model_config,
-            weights_key=f'{dataset_name}_best',
-            device='cuda' if torch.cuda.is_available() else 'cpu'
-        )
+    # Load Model (all datasets use timm with ImageNet pretrained weights)
+    logger.info(f"Loading {model_cfg['model_name']} with ImageNet pretrained weights")
+    model = timm.create_model(
+        model_name=model_cfg['model_name'],
+        pretrained=True,
+        num_classes=dataset_cfg['num_classes']
+    )
     
     # Initialize Trainer
     early_stop_cfg = model_cfg.get('training', {}).get('early_stopping', {})

@@ -1,0 +1,26 @@
+Evaluation Results for resnet101 on brisc2025
+==================================================
+
+Accuracy: 0.9410
+Precision: 0.9456
+Recall: 0.9447
+F1-Score: 0.9437
+AUROC: 0.9951
+
+Confusion Matrix:
+[[218  35   1   0]
+ [  4 290   4   8]
+ [  1   5 294   0]
+ [  0   1   0 139]]
+
+Classification Report:
+              precision    recall  f1-score   support
+
+      glioma       0.98      0.86      0.91       254
+  meningioma       0.88      0.95      0.91       306
+   pituitary       0.98      0.98      0.98       300
+    no_tumor       0.95      0.99      0.97       140
+
+    accuracy                           0.94      1000
+   macro avg       0.95      0.94      0.94      1000
+weighted avg       0.94      0.94      0.94      1000

@@ -1,0 +1,67 @@
+model_name: resnet101
+description: "ResNet-101 - ImageNet pretrained backbone for medical image classification"
+
+# Model architecture
+architecture: resnet101
+pretrained: true
+pretrained_source: "timm"
+# num_classes is determined by dataset config
+
+# Model configuration
+input_size: 224
+in_channels: 3
+
+# Training hyperparameters
+training:
+  epochs: 10
+  batch_size: 32
+  learning_rate: 0.0001
+  weight_decay: 0.01
+
+  # Optimizer
+  optimizer: "AdamW"
+  optimizer_params:
+    betas: [0.9, 0.999]
+    eps: 1.0e-08
+
+  # Scheduler
+  scheduler: "CosineAnnealingLR"
+  scheduler_params:
+    T_max: 50
+    eta_min: 1.0e-06
+
+  # Loss function
+  loss_function: "CrossEntropyLoss"
+
+  # Mixed precision training
+  use_amp: true  # Automatic Mixed Precision
+
+  # Early stopping
+  early_stopping:
+    enabled: true
+    patience: 5
+    monitor: "val_f1"
+    mode: "max"
+
+# Fine-tuning strategy
+fine_tuning:
+  freeze_backbone: false
+  freeze_first_n_layers: 0
+  learning_rate_multiplier: 0.1  # LR for pretrained layers
+
+# Grad-CAM configuration
+gradcam:
+  target_layer: "layer4[-1]"  # Last conv block for ResNet (layer4[-1])
+  use_cuda: true
+
+# Weights paths
+weights:
+  imagenet_pretrained: "weights/resnet101/imagenet_pretrained.pth"
+  brain_stroke_best: "weights/resnet101/brain_stroke_best.pth"
+  brisc2025_best: "weights/resnet101/brisc2025_best.pth"
+  brats2020_best: "weights/resnet101/brats2020_best.pth"
+  isles2022_stratified_best: "weights/resnet101/isles2022_best.pth"
+
+# Device configuration
+device: "cuda"
+multi_gpu: false

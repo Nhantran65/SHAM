@@ -281,7 +281,9 @@ def _collect_samples(dataset_name: str, dataset_config: dict, args) -> tuple[lis
         image_id = img_path.stem
         mask_path = masks_dir / f"{image_id}.png"
         if mask_path.exists():
-            candidate_pairs.append((str(img_path), str(mask_path)))
+            gt_mask = load_ground_truth_mask(str(mask_path))
+            if gt_mask is not None and np.any(gt_mask > 0):
+                candidate_pairs.append((str(img_path), str(mask_path)))
 
     selected_pairs = _sample_exact_pairs(
         candidate_pairs,

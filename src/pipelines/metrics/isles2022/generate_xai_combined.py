@@ -61,10 +61,10 @@ CLASS_NAMES = {0: "No Stroke", 1: "Stroke"}
 # ISLES2022 helpers  (mirrors pointing_game_sham.py)
 # ---------------------------------------------------------------------------
 
-def collect_isles_positive_samples(
-    dataset_config_path: str, split: str, num_images: int, seed: int
+def collect_isles_samples(
+    dataset_config_path: str, split: str, num_images: int, target_class: int, seed: int
 ) -> list[tuple[str, str]]:
-    """Return (image_path, mask_path) pairs for positive (Stroke) samples."""
+    """Return (image_path, mask_path) pairs for samples matching target_class."""
     _, val_loader, test_loader = get_isles2022_stratified_dataloaders(
         dataset_config_path=dataset_config_path, batch_size=1, num_workers=4
     )
@@ -73,14 +73,14 @@ def collect_isles_positive_samples(
     root = dataset.dataset_root
 
     pairs = []
-    for _, row in df[df["label"] == 1].iterrows():
+    for _, row in df[df["label"] == target_class].iterrows():
         img_path  = root / row["image_path"]
         mask_path = root / row["mask_path"]
         if img_path.exists() and mask_path.exists():
             pairs.append((str(img_path), str(mask_path)))
 
     if len(pairs) == 0:
-        raise RuntimeError("No positive ISLES2022 samples found.")
+        raise RuntimeError(f"No ISLES2022 samples found for class {target_class}.")
 
     return random.Random(seed).sample(pairs, min(num_images, len(pairs)))
 
@@ -230,7 +230,7 @@ def save_combined_visualization(
         f"Original\n[{gt_label}]",
         "GT Mask",
         f"Grad-CAM\n{fmt(iou_gc)}",
-        f"SHAP (pos)\n{fmt(iou_shap)}",
+        f"SHAP \n{fmt(iou_shap)}",
         f"SHAM\n{fmt(iou_sham)}",
     ]
 
@@ -261,6 +261,8 @@ def parse_args():
     parser.add_argument("--split", type=str, default="test",
                         choices=["val", "test"])
     parser.add_argument("--num_images", type=int, default=10)
+    parser.add_argument("--target_class", type=int, default=1,
+                        help="Target class (0=No Stroke, 1=Stroke)")
     # Frozen from best.txt (ConvNeXt, ISLES2022)
     parser.add_argument("--alpha", type=float, default=_ALPHA,
                         help="SHAM blending weight — optimized: 0.6 (ConvNeXt)")
@@ -315,15 +317,16 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"[INFO] Output directory: {output_dir}")
 
-    # Collect positive samples
-    print("[INFO] Collecting positive (Stroke) samples...")
-    pairs = collect_isles_positive_samples(
+    # Collect samples
+    print(f"[INFO] Collecting samples for class {args.target_class}...")
+    pairs = collect_isles_samples(
         dataset_config_path=dataset_config_path,
         split=args.split,
         num_images=args.num_images,
+        target_class=args.target_class,
         seed=seed,
     )
-    print(f"[INFO] Selected {len(pairs)} samples (split={args.split})")
+    print(f"[INFO] Selected {len(pairs)} samples (split={args.split}, class={args.target_class})")
 
     # Load model (weights key: isles2022_stratified_best)
     weights_key  = "isles2022_stratified_best"
@@ -377,7 +380,7 @@ def main():
             probs    = torch.softmax(logits, dim=1).cpu().numpy()[0]
         pred_class = int(np.argmax(probs))
         pred_label = CLASS_NAMES.get(pred_class, str(pred_class))
-        gt_label   = CLASS_NAMES[1]   # positive samples only
+        gt_label   = CLASS_NAMES[args.target_class]
 
         # Heatmaps
         heatmap_gc = calculate_gradcam(model, img_tensor, pred_class, target_layer, device)

@@ -71,8 +71,9 @@ def infer_brisc_class_from_name(img_path: Path) -> str:
     return "unknown"
 
 
-def collect_brisc_positive_samples(
-    dataset_config: dict, num_images: int, seed: int, eval_class: str = "all"
+def collect_brisc_samples(
+    dataset_config: dict, num_images: int, seed: int, target_class: int
+
 ) -> list[tuple[str, str]]:
     """Return (image_path, mask_path) pairs for tumor classes with valid masks."""
     seg_path = Path(dataset_config["segmentation_path"])
@@ -84,14 +85,28 @@ def collect_brisc_positive_samples(
         cls = infer_brisc_class_from_name(img_path)
         if cls == "unknown":
             continue
-        if eval_class != "all" and cls != eval_class:
+        
+        # map target_class to eval_class name for filtering
+        target_name = CLASS_NAMES.get(target_class, "all")
+        
+        # Đặc biệt xử lý no_tumor: lấy từ classification_task thay vì segmentation_task
+        if target_name == "no_tumor":
+            cls_test_dir = seg_path.parent / "classification_task" / "test" / "no_tumor"
+            if cls_test_dir.exists():
+                for img_path in sorted(cls_test_dir.glob("*.jpg")):
+                    # Trả về ("", mask_path) với mask_path="none" để script sau tự hiểu tạo mask rỗng
+                    pairs.append((str(img_path), "none"))
+            break
+            
+        if target_name != "all" and cls != target_name:
             continue
+            
         mask_path = masks_dir / f"{img_path.stem}.png"
         if mask_path.exists():
             pairs.append((str(img_path), str(mask_path)))
 
     if not pairs:
-        raise RuntimeError(f"No positive BRISC samples found for eval_class={eval_class}")
+        raise RuntimeError(f"No BRISC samples found for target_class={target_class} ({target_name})")
 
     return random.Random(seed).sample(pairs, min(num_images, len(pairs)))
 
@@ -138,7 +153,10 @@ def calculate_shap_with_cpu_fallback(
     def _compute(tensor, expl):
         inp = tensor.clone().detach().requires_grad_(True)
         shap_vals = expl.shap_values(inp, nsamples=20)
-        shv = shap_vals[0, pred_class, :, :, :]
+        
+        # Safe indexing: some explainers might return fewer classes than expected
+        safe_class_idx = min(pred_class, shap_vals.shape[1] - 1)
+        shv = shap_vals[0, safe_class_idx, :, :, :]
         hm = np.mean(shv, axis=2) if shv.ndim == 3 else shv
         return hm.astype(np.float32)
 
@@ -242,7 +260,7 @@ def save_combined_visualization(
         f"Original\n[{gt_label}]",
         "GT Mask",
         f"Grad-CAM\n{fmt(iou_gc)}",
-        f"SHAP (pos)\n{fmt(iou_shap)}",
+        f"SHAP \n{fmt(iou_shap)}",
         f"SHAM\n{fmt(iou_sham)}",
     ]
 
@@ -271,8 +289,8 @@ def parse_args():
     parser.add_argument("--model_config", type=str,
                         default="configs/model.yaml")
     parser.add_argument("--num_images", type=int, default=10)
-    parser.add_argument("--eval_class", type=str, default="all",
-                        choices=["all", "glioma", "meningioma", "pituitary"])
+    parser.add_argument("--target_class", type=int, default=1,
+                        help="Target class index (0: glioma, 1: meningioma, 2: pituitary, 3: no_tumor)")
     # Frozen from best.txt (ConvNeXt, BRISC2025)
     parser.add_argument("--alpha", type=float, default=_ALPHA,
                         help="SHAM blending weight — optimized: 0.7 (ConvNeXt)")
@@ -325,12 +343,12 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"[INFO] Output directory: {output_dir}")
 
-    # Collect positive samples
-    print("[INFO] Collecting tumor samples...")
-    pairs = collect_brisc_positive_samples(
-        dataset_cfg, num_images=args.num_images, seed=seed, eval_class=args.eval_class
+    # Collect samples
+    print(f"[INFO] Collecting samples for class {args.target_class}...")
+    pairs = collect_brisc_samples(
+        dataset_cfg, num_images=args.num_images, seed=seed, target_class=args.target_class
     )
-    print(f"[INFO] Selected {len(pairs)} samples (eval_class={args.eval_class})")
+    print(f"[INFO] Selected {len(pairs)} samples (class={args.target_class})")
 
     # Load model
     weights_path = str(PROJECT_ROOT / model_cfg["weights"]["brisc2025_best"])
@@ -369,12 +387,16 @@ def main():
         img_tensor = transform(img_rgb).unsqueeze(0).to(device)
 
         # Load mask
-        mask_raw = cv2.imread(mask_path_str, cv2.IMREAD_GRAYSCALE)
-        if mask_raw is not None:
-            mask_resized = cv2.resize(mask_raw, (224, 224), interpolation=cv2.INTER_NEAREST)
-            mask_np = (mask_resized > 0).astype(np.float32)
+        if mask_path_str == "none":
+            # For no_tumor, GT mask is completely empty (all 0s)
+            mask_np = np.zeros((224, 224), dtype=np.float32)
         else:
-            mask_np = None
+            mask_raw = cv2.imread(mask_path_str, cv2.IMREAD_GRAYSCALE)
+            if mask_raw is not None:
+                mask_resized = cv2.resize(mask_raw, (224, 224), interpolation=cv2.INTER_NEAREST)
+                mask_np = (mask_resized > 0).astype(np.float32)
+            else:
+                mask_np = None
 
         # Model prediction
         with torch.no_grad():

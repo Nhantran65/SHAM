@@ -86,10 +86,10 @@ def load_brats_binary_mask(h5_path: str, target_size=(224, 224)) -> np.ndarray |
         return None
 
 
-def collect_brats_positive_samples(
-    dataset_config_path: str, split: str, num_images: int, seed: int
+def collect_brats_samples(
+    dataset_config_path: str, split: str, num_images: int, target_class: int, seed: int
 ) -> list[str]:
-    """Return list of HDF5 paths for positive (has_tumor) samples."""
+    """Return list of HDF5 paths for samples matching target_class."""
     _, val_loader, test_loader = get_brats2020_dataloaders(
         dataset_config_path=dataset_config_path, batch_size=1, num_workers=4
     )
@@ -97,23 +97,25 @@ def collect_brats_positive_samples(
     df = dataset.df
     hdf5_dir = dataset.hdf5_dir
 
-    pos_df = df[df["target"] == 1].copy()
-    # Prefer slices that actually contain tumour pixels
-    lesion_cols = {"label0_pxl_cnt", "label1_pxl_cnt", "label2_pxl_cnt"}
-    if lesion_cols.issubset(set(pos_df.columns)):
-        pos_df["tumor_pixels"] = (
-            pos_df["label0_pxl_cnt"] + pos_df["label1_pxl_cnt"] + pos_df["label2_pxl_cnt"]
-        )
-        pos_df = pos_df[pos_df["tumor_pixels"] > 0]
+    target_df = df[df["target"] == target_class].copy()
+    
+    if target_class == 1:
+        # Prefer slices that actually contain tumour pixels
+        lesion_cols = {"label0_pxl_cnt", "label1_pxl_cnt", "label2_pxl_cnt"}
+        if lesion_cols.issubset(set(target_df.columns)):
+            target_df["tumor_pixels"] = (
+                target_df["label0_pxl_cnt"] + target_df["label1_pxl_cnt"] + target_df["label2_pxl_cnt"]
+            )
+            target_df = target_df[target_df["tumor_pixels"] > 0]
 
     paths = []
-    for _, row in pos_df.iterrows():
+    for _, row in target_df.iterrows():
         h5 = hdf5_dir / f"volume_{int(row['volume'])}_slice_{int(row['slice'])}.h5"
         if h5.exists():
             paths.append(str(h5))
 
     if len(paths) == 0:
-        raise RuntimeError("No positive BraTS2020 samples found.")
+        raise RuntimeError(f"No BraTS2020 samples found for class {target_class}.")
 
     return random.Random(seed).sample(paths, min(num_images, len(paths)))
 
@@ -271,7 +273,7 @@ def save_combined_visualization(
         f"Original\n[{gt_label}]",
         "GT Mask",
         f"Grad-CAM\n{fmt(iou_gc)}",
-        f"SHAP (pos)\n{fmt(iou_shap)}",
+        f"SHAP \n{fmt(iou_shap)}",
         f"SHAM\n{fmt(iou_sham)}",
     ]
 
@@ -305,7 +307,9 @@ def parse_args():
     parser.add_argument("--split", type=str, default="test",
                         choices=["val", "test"])
     parser.add_argument("--num_images", type=int, default=10,
-                        help="Number of positive samples to visualize")
+                        help="Number of samples to visualize")
+    parser.add_argument("--target_class", type=int, default=1,
+                        help="Target class (0=No Tumor, 1=Has Tumor)")
     # Params frozen from optimization / pointing_game_sham.py
     parser.add_argument("--alpha", type=float, default=0.5,
                         help="SHAM blending weight (frozen: 0.5)")
@@ -369,15 +373,16 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"[INFO] Output directory: {output_dir}")
 
-    # Collect positive samples
-    print("[INFO] Collecting positive samples...")
-    sample_paths = collect_brats_positive_samples(
+    # Collect samples
+    print(f"[INFO] Collecting samples for class {args.target_class}...")
+    sample_paths = collect_brats_samples(
         dataset_config_path=dataset_config_path,
         split=args.split,
         num_images=args.num_images,
+        target_class=args.target_class,
         seed=seed,
     )
-    print(f"[INFO] Selected {len(sample_paths)} samples (split={args.split})")
+    print(f"[INFO] Selected {len(sample_paths)} samples (split={args.split}, class={args.target_class})")
 
     # Load model
     weights_path = str(PROJECT_ROOT / model_cfg["weights"]["brats2020_best"])
@@ -422,7 +427,7 @@ def main():
             probs  = torch.softmax(logits, dim=1).cpu().numpy()[0]
         pred_class  = int(np.argmax(probs))
         pred_label  = CLASS_NAMES[pred_class]
-        gt_label    = CLASS_NAMES[1]               # positive samples only
+        gt_label    = CLASS_NAMES[args.target_class]
 
         # Heatmaps
         heatmap_gc = calculate_gradcam(model, img_tensor, pred_class, target_layer, device)

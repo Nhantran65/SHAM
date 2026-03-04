@@ -54,10 +54,10 @@ from src.utils.visualization import create_heatmap_overlay, denormalize_image
 # Dataset loaders
 # ---------------------------------------------------------------------------
 
-def load_brain_stroke_samples(project_root: Path, num_images: int, seed: int = 42):
+def load_brain_stroke_samples(project_root: Path, num_images: int, target_class: int = 1, seed: int = 42):
     """
     Load samples from brain_stroke external_test set.
-    Only loads stroke-positive (label=1) samples.
+    Loads samples matching the target_class.
 
     Returns list of dicts:
         { image_path, mask_path, label, image_id }
@@ -68,11 +68,11 @@ def load_brain_stroke_samples(project_root: Path, num_images: int, seed: int = 4
     masks_dir = ext_test / "masks"
 
     df = pd.read_csv(labels_csv)
-    stroke_df = df[df["Stroke"] == 1].copy()
+    target_df = df[df["Stroke"] == target_class].copy()
 
     rng = np.random.default_rng(seed)
-    stroke_ids = stroke_df["image_id"].astype(str).tolist()
-    chosen = rng.choice(stroke_ids, size=min(num_images, len(stroke_ids)), replace=False)
+    target_ids = target_df["image_id"].astype(str).tolist()
+    chosen = rng.choice(target_ids, size=min(num_images, len(target_ids)), replace=False)
 
     samples = []
     for img_id in chosen:
@@ -84,7 +84,7 @@ def load_brain_stroke_samples(project_root: Path, num_images: int, seed: int = 4
         samples.append({
             "image_path": img_path,
             "mask_path": mask_path if mask_path.exists() else None,
-            "label": 1,
+            "label": target_class,
             "image_id": img_id,
         })
     return samples
@@ -210,7 +210,7 @@ def save_combined_visualization(
         f"Original\n[{gt_label}]",
         "GT Mask",
         f"Grad-CAM\n{fmt_iou(iou_gc)}",
-        f"SHAP (pos)\n{fmt_iou(iou_shap)}",
+        f"SHAP \n{fmt_iou(iou_shap)}",
         f"SHAM\n{fmt_iou(iou_sham)}",
     ]
 
@@ -259,8 +259,13 @@ def run_brain_stroke(args):
     ])
 
     # Load samples
-    samples = load_brain_stroke_samples(PROJECT_ROOT, num_images=args.num_images, seed=args.seed)
-    print(f"[INFO] Loaded {len(samples)} samples")
+    samples = load_brain_stroke_samples(
+        PROJECT_ROOT, 
+        num_images=args.num_images, 
+        target_class=args.target_class, 
+        seed=args.seed
+    )
+    print(f"[INFO] Loaded {len(samples)} samples for class {args.target_class}")
 
     # Load model
     weights_path = PROJECT_ROOT / model_config["weights"]["brain_stroke_best"]
@@ -368,7 +373,11 @@ def parse_args():
     )
     parser.add_argument(
         "--num_images", type=int, default=10,
-        help="Total number of images to visualize (balanced normal/stroke, default: 10)"
+        help="Total number of images to visualize (default: 10)"
+    )
+    parser.add_argument(
+        "--target_class", type=int, default=1,
+        help="Class index to load samples for (0=Normal, 1=Stroke, default: 1)"
     )
     parser.add_argument(
         "--alpha", type=float, default=0.5,

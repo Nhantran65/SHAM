@@ -60,7 +60,7 @@ weights:
   brain_stroke_best: "weights/resnet101/brain_stroke_best.pth"
   brisc2025_best: "weights/resnet101/brisc2025_best.pth"
   brats2020_best: "weights/resnet101/brats2020_best.pth"
-  isles2022_stratified_best: "weights/resnet101/isles2022_best.pth"
+  isles2022_stratified_best: "weights/resnet101/isles2022_stratified_best.pth"
 
 # Device configuration
 device: "cuda"

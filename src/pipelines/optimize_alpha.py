@@ -320,7 +320,7 @@ def main():
     # Load configs
     dataset_config = load_config(args.dataset_config)
     model_config = load_config(args.model_config)
-    gamma_correction = float(model_config.get('sham', {}).get('gamma_correction', 1.0))
+    gamma_correction = float(model_config.get('sham', {}).get('gamma_correction', 0.9))
     if 'sham' not in model_config or 'gamma_correction' not in model_config.get('sham', {}):
         print("[INFO] model_config.sham.gamma_correction not found; using gamma=1.0")
     
@@ -456,7 +456,7 @@ def main():
             )
             
             # Calculate IoU
-            iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.4)
+            iou_score = calculate_iou(sham_heatmap, gt_mask, threshold=0.2)
             results[float(alpha)].append(iou_score)
     
     # Analyze results

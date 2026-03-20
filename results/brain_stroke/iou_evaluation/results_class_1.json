@@ -1,0 +1,26 @@
+{
+    "args": {
+        "num_images": 70,
+        "target_class": 1,
+        "alpha": 0.4,
+        "threshold": 0.5,
+        "seed": 357,
+        "device": "cuda:1",
+        "output_dir": "/root/kiet/Research/SHAM/results/brain_stroke/iou_evaluation_seed357"
+    },
+    "target_class_name": "Stroke",
+    "results": {
+        "gradcam": {
+            "mean": 0.10323029623395351,
+            "std": 0.09682935128921072
+        },
+        "shap": {
+            "mean": 0.022244184279147882,
+            "std": 0.03049649327210033
+        },
+        "sham": {
+            "mean": 0.11124448715130414,
+            "std": 0.11199428324426162
+        }
+    }
+}

@@ -1,0 +1,28 @@
+{
+    "args": {
+        "num_images": 70,
+        "target_class": 1,
+        "split": "test",
+        "alpha": 0.5,
+        "threshold": 0.4,
+        "num_background": 8,
+        "device": "cuda:1",
+        "seed": 42,
+        "output_dir": "/root/kiet/Research/SHAM/results/brats2020/iou_evaluation_seed42_v2/"
+    },
+    "target_class_name": "Has Tumor",
+    "results": {
+        "gradcam": {
+            "mean": 0.2844902842768031,
+            "std": 0.16630515832280557
+        },
+        "shap": {
+            "mean": 0.01190739336828119,
+            "std": 0.012796437981841777
+        },
+        "sham": {
+            "mean": 0.3507399830931476,
+            "std": 0.19121379534025518
+        }
+    }
+}

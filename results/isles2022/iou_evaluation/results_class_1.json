@@ -1,0 +1,28 @@
+{
+    "args": {
+        "num_images": 70,
+        "target_class": 1,
+        "split": "test",
+        "alpha": 0.6,
+        "threshold": 0.25,
+        "num_background": 8,
+        "device": "cuda:1",
+        "seed": 478,
+        "output_dir": "/root/kiet/Research/SHAM/results/isles2022_stratified/iou_evaluation_seed478/"
+    },
+    "target_class_name": "Stroke",
+    "results": {
+        "gradcam": {
+            "mean": 0.04985150837946248,
+            "std": 0.097308731004858
+        },
+        "shap": {
+            "mean": 0.012495611838988195,
+            "std": 0.01909188998024739
+        },
+        "sham": {
+            "mean": 0.04996923910881193,
+            "std": 0.09704987453880362
+        }
+    }
+}

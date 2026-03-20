@@ -1,0 +1,44 @@
+{
+    "args": {
+        "num_images": 70,
+        "target_class": 1,
+        "alpha": 0.7,
+        "threshold": 0.5,
+        "num_background": 8,
+        "device": "cuda:1",
+        "seed": 100,
+        "output_dir": "/root/kiet/Research/SHAM/results/brisc2025/iou_evaluation_seed100/"
+    },
+    "target_class_name": "meningioma",
+    "results": {
+        "gradcam": {
+            "mean": 0.36497055971566494,
+            "std": 0.1731602273250235
+        },
+        "shap": {
+            "mean": 0.01966430591504993,
+            "std": 0.01628105583545517
+        },
+        "sham": {
+            "mean": 0.3807258481845836,
+            "std": 0.1660674123582865
+        }
+    },
+    "normalized_results": {
+        "gradcam": {
+            "mean": 0.639625937111225,
+            "std": 0.30347042994220735,
+            "max_iou_used": 0.5706
+        },
+        "shap": {
+            "mean": 0.03446250598501566,
+            "std": 0.02853322088232592,
+            "max_iou_used": 0.5706
+        },
+        "sham": {
+            "mean": 0.667237729030115,
+            "std": 0.2910399795974177,
+            "max_iou_used": 0.5706
+        }
+    }
+}

@@ -1,0 +1,44 @@
+{
+    "args": {
+        "num_images": 70,
+        "target_class": 2,
+        "alpha": 0.7,
+        "threshold": 0.5,
+        "num_background": 8,
+        "device": "cuda:1",
+        "seed": 42,
+        "output_dir": "/root/kiet/Research/SHAM/results/brisc2025/iou_evaluation_seed42/"
+    },
+    "target_class_name": "pituitary",
+    "results": {
+        "gradcam": {
+            "mean": 0.008183476624107571,
+            "std": 0.03833701476918098
+        },
+        "shap": {
+            "mean": 0.007702423935934845,
+            "std": 0.011529558547377158
+        },
+        "sham": {
+            "mean": 0.011123916619817799,
+            "std": 0.05221748120586668
+        }
+    },
+    "normalized_results": {
+        "gradcam": {
+            "mean": 0.021541133519630353,
+            "std": 0.10091343713919709,
+            "max_iou_used": 0.3799
+        },
+        "shap": {
+            "mean": 0.020274872166188063,
+            "std": 0.030348930106283648,
+            "max_iou_used": 0.3799
+        },
+        "sham": {
+            "mean": 0.029281170360141613,
+            "std": 0.13745059543529,
+            "max_iou_used": 0.3799
+        }
+    }
+}

@@ -15,3 +15,5 @@ archive/
 debug/
 results/training
 debug_isles/
+make_od_dataset/
+*.tex

@@ -1,0 +1,1469 @@
+{
+  "model": "resnet101",
+  "metric": "TP-row scalar normalized mean IoU",
+  "alphas": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0
+  ],
+  "taus": [
+    0.1,
+    0.2,
+    0.25,
+    0.3,
+    0.4,
+    0.5,
+    0.6
+  ],
+  "best_tau": 0.1,
+  "best_alpha": 0.1,
+  "best_mean_iou_norm_TP": 0.360024,
+  "best_mean_iou_raw_TP": 0.073988,
+  "tau_results": {
+    "0.10": {
+      "best_alpha": 0.1,
+      "best_mean_iou_norm_TP": 0.360024,
+      "best_mean_iou_raw_TP": 0.073988,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.212694,
+          "mean_iou_raw_TP": 0.043999
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.360024,
+          "mean_iou_raw_TP": 0.073988
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.27492,
+          "mean_iou_raw_TP": 0.056085
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.234596,
+          "mean_iou_raw_TP": 0.047807
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.213882,
+          "mean_iou_raw_TP": 0.04351
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.201685,
+          "mean_iou_raw_TP": 0.040953
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.194196,
+          "mean_iou_raw_TP": 0.039369
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.18943,
+          "mean_iou_raw_TP": 0.038345
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.186453,
+          "mean_iou_raw_TP": 0.037697
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.184875,
+          "mean_iou_raw_TP": 0.037341
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.184706,
+          "mean_iou_raw_TP": 0.037289
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.202611,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.031669,
+              "mean_iou_norm_TP": 0.156306
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.068873,
+              "mean_iou_norm_TP": 0.339927
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.055632,
+              "mean_iou_norm_TP": 0.274577
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.047877,
+              "mean_iou_norm_TP": 0.236298
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.044106,
+              "mean_iou_norm_TP": 0.217689
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.042035,
+              "mean_iou_norm_TP": 0.207466
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.040839,
+              "mean_iou_norm_TP": 0.201564
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.040125,
+              "mean_iou_norm_TP": 0.198041
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.039649,
+              "mean_iou_norm_TP": 0.195692
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.039384,
+              "mean_iou_norm_TP": 0.194385
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.039379,
+              "mean_iou_norm_TP": 0.194356
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.244242,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.082241,
+              "mean_iou_norm_TP": 0.33672
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.124217,
+              "mean_iou_norm_TP": 0.508581
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.089936,
+              "mean_iou_norm_TP": 0.368225
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.076107,
+              "mean_iou_norm_TP": 0.311605
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.068564,
+              "mean_iou_norm_TP": 0.280723
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.063843,
+              "mean_iou_norm_TP": 0.261394
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.060799,
+              "mean_iou_norm_TP": 0.24893
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.058725,
+              "mean_iou_norm_TP": 0.240436
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.057401,
+              "mean_iou_norm_TP": 0.235017
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.056637,
+              "mean_iou_norm_TP": 0.231889
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.056445,
+              "mean_iou_norm_TP": 0.231101
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.124685,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.018086,
+              "mean_iou_norm_TP": 0.145055
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.028873,
+              "mean_iou_norm_TP": 0.231564
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.022687,
+              "mean_iou_norm_TP": 0.181957
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.019437,
+              "mean_iou_norm_TP": 0.155886
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.017859,
+              "mean_iou_norm_TP": 0.143234
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.016982,
+              "mean_iou_norm_TP": 0.136196
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.01647,
+              "mean_iou_norm_TP": 0.132094
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.016186,
+              "mean_iou_norm_TP": 0.129814
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.016041,
+              "mean_iou_norm_TP": 0.12865
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.016003,
+              "mean_iou_norm_TP": 0.12835
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.016042,
+              "mean_iou_norm_TP": 0.128661
+            }
+          }
+        }
+      }
+    },
+    "0.20": {
+      "best_alpha": 0.2,
+      "best_mean_iou_norm_TP": 0.326856,
+      "best_mean_iou_raw_TP": 0.094274,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.125314,
+          "mean_iou_raw_TP": 0.035529
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.203359,
+          "mean_iou_raw_TP": 0.058013
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.326856,
+          "mean_iou_raw_TP": 0.094274
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.257896,
+          "mean_iou_raw_TP": 0.074034
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.217623,
+          "mean_iou_raw_TP": 0.062394
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.196323,
+          "mean_iou_raw_TP": 0.056262
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.182991,
+          "mean_iou_raw_TP": 0.05236
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.174663,
+          "mean_iou_raw_TP": 0.049896
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.169052,
+          "mean_iou_raw_TP": 0.048225
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.165956,
+          "mean_iou_raw_TP": 0.047283
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.165045,
+          "mean_iou_raw_TP": 0.046991
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.286698,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.020959,
+              "mean_iou_norm_TP": 0.073105
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.038445,
+              "mean_iou_norm_TP": 0.134096
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.083993,
+              "mean_iou_norm_TP": 0.292965
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.070601,
+              "mean_iou_norm_TP": 0.246256
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.06108,
+              "mean_iou_norm_TP": 0.213046
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.05552,
+              "mean_iou_norm_TP": 0.193652
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.051989,
+              "mean_iou_norm_TP": 0.181338
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.049868,
+              "mean_iou_norm_TP": 0.173941
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.048355,
+              "mean_iou_norm_TP": 0.168661
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.047569,
+              "mean_iou_norm_TP": 0.165921
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.047366,
+              "mean_iou_norm_TP": 0.165213
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.338446,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.067213,
+              "mean_iou_norm_TP": 0.198592
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.107753,
+              "mean_iou_norm_TP": 0.318375
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.161832,
+              "mean_iou_norm_TP": 0.478162
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.122021,
+              "mean_iou_norm_TP": 0.360532
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.101262,
+              "mean_iou_norm_TP": 0.299198
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.090858,
+              "mean_iou_norm_TP": 0.268457
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.083983,
+              "mean_iou_norm_TP": 0.248144
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.079459,
+              "mean_iou_norm_TP": 0.234776
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.076404,
+              "mean_iou_norm_TP": 0.225749
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.074558,
+              "mean_iou_norm_TP": 0.220297
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.073898,
+              "mean_iou_norm_TP": 0.218345
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.176641,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.018414,
+              "mean_iou_norm_TP": 0.104245
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.02784,
+              "mean_iou_norm_TP": 0.157606
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.036996,
+              "mean_iou_norm_TP": 0.209442
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.029481,
+              "mean_iou_norm_TP": 0.1669
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.02484,
+              "mean_iou_norm_TP": 0.140624
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.022409,
+              "mean_iou_norm_TP": 0.126861
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.021107,
+              "mean_iou_norm_TP": 0.119492
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.020362,
+              "mean_iou_norm_TP": 0.115273
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.019915,
+              "mean_iou_norm_TP": 0.112745
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.019722,
+              "mean_iou_norm_TP": 0.111651
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.019709,
+              "mean_iou_norm_TP": 0.111577
+            }
+          }
+        }
+      }
+    },
+    "0.25": {
+      "best_alpha": 0.3,
+      "best_mean_iou_norm_TP": 0.27078,
+      "best_mean_iou_raw_TP": 0.090699,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.085508,
+          "mean_iou_raw_TP": 0.027918
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.144336,
+          "mean_iou_raw_TP": 0.047242
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.237477,
+          "mean_iou_raw_TP": 0.079171
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.27078,
+          "mean_iou_raw_TP": 0.090699
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.220372,
+          "mean_iou_raw_TP": 0.073595
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.192866,
+          "mean_iou_raw_TP": 0.064376
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.177427,
+          "mean_iou_raw_TP": 0.059177
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.16731,
+          "mean_iou_raw_TP": 0.055719
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.16092,
+          "mean_iou_raw_TP": 0.053518
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.157297,
+          "mean_iou_raw_TP": 0.052253
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.156151,
+          "mean_iou_raw_TP": 0.051836
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.334033,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.015065,
+              "mean_iou_norm_TP": 0.0451
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.02882,
+              "mean_iou_norm_TP": 0.086279
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.064893,
+              "mean_iou_norm_TP": 0.194271
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.082327,
+              "mean_iou_norm_TP": 0.246463
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.070729,
+              "mean_iou_norm_TP": 0.211741
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.062883,
+              "mean_iou_norm_TP": 0.188254
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.058258,
+              "mean_iou_norm_TP": 0.174409
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.055139,
+              "mean_iou_norm_TP": 0.16507
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.05309,
+              "mean_iou_norm_TP": 0.158935
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.051915,
+              "mean_iou_norm_TP": 0.15542
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.051623,
+              "mean_iou_norm_TP": 0.154544
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.391827,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.052678,
+              "mean_iou_norm_TP": 0.134441
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.08694,
+              "mean_iou_norm_TP": 0.221884
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.138214,
+              "mean_iou_norm_TP": 0.352744
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.153616,
+              "mean_iou_norm_TP": 0.39205
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.120617,
+              "mean_iou_norm_TP": 0.307833
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.104562,
+              "mean_iou_norm_TP": 0.266858
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.095571,
+              "mean_iou_norm_TP": 0.24391
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.089422,
+              "mean_iou_norm_TP": 0.228218
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.085496,
+              "mean_iou_norm_TP": 0.218198
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.083169,
+              "mean_iou_norm_TP": 0.212259
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.082262,
+              "mean_iou_norm_TP": 0.209945
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.207989,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.016011,
+              "mean_iou_norm_TP": 0.076982
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.025966,
+              "mean_iou_norm_TP": 0.124844
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.034405,
+              "mean_iou_norm_TP": 0.165417
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.036154,
+              "mean_iou_norm_TP": 0.173828
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.029439,
+              "mean_iou_norm_TP": 0.141541
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.025684,
+              "mean_iou_norm_TP": 0.123487
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.023703,
+              "mean_iou_norm_TP": 0.113962
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.022597,
+              "mean_iou_norm_TP": 0.108643
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.021969,
+              "mean_iou_norm_TP": 0.105628
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.021675,
+              "mean_iou_norm_TP": 0.104212
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.021623,
+              "mean_iou_norm_TP": 0.103963
+            }
+          }
+        }
+      }
+    },
+    "0.30": {
+      "best_alpha": 0.3,
+      "best_mean_iou_norm_TP": 0.27234,
+      "best_mean_iou_raw_TP": 0.105288,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.057228,
+          "mean_iou_raw_TP": 0.02128
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.095906,
+          "mean_iou_raw_TP": 0.035756
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.168702,
+          "mean_iou_raw_TP": 0.063855
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.27234,
+          "mean_iou_raw_TP": 0.105288
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.222585,
+          "mean_iou_raw_TP": 0.086046
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.190659,
+          "mean_iou_raw_TP": 0.073481
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.171774,
+          "mean_iou_raw_TP": 0.066149
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.160678,
+          "mean_iou_raw_TP": 0.061812
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.153494,
+          "mean_iou_raw_TP": 0.058985
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.149311,
+          "mean_iou_raw_TP": 0.057315
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.147828,
+          "mean_iou_raw_TP": 0.056701
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.385124,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.010796,
+              "mean_iou_norm_TP": 0.028033
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.020061,
+              "mean_iou_norm_TP": 0.052089
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.042689,
+              "mean_iou_norm_TP": 0.110845
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.093564,
+              "mean_iou_norm_TP": 0.242945
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.080087,
+              "mean_iou_norm_TP": 0.207951
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.070911,
+              "mean_iou_norm_TP": 0.184125
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.06457,
+              "mean_iou_norm_TP": 0.167661
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.06079,
+              "mean_iou_norm_TP": 0.157844
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.058008,
+              "mean_iou_norm_TP": 0.15062
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.056409,
+              "mean_iou_norm_TP": 0.146469
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.05596,
+              "mean_iou_norm_TP": 0.145304
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.449765,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.039335,
+              "mean_iou_norm_TP": 0.087457
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.064953,
+              "mean_iou_norm_TP": 0.144416
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.114621,
+              "mean_iou_norm_TP": 0.254846
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.179746,
+              "mean_iou_norm_TP": 0.399645
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.143964,
+              "mean_iou_norm_TP": 0.320086
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.120006,
+              "mean_iou_norm_TP": 0.26682
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.107219,
+              "mean_iou_norm_TP": 0.23839
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.099558,
+              "mean_iou_norm_TP": 0.221355
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.094744,
+              "mean_iou_norm_TP": 0.210652
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.091767,
+              "mean_iou_norm_TP": 0.204032
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.090471,
+              "mean_iou_norm_TP": 0.201152
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.243964,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.013709,
+              "mean_iou_norm_TP": 0.056194
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.022253,
+              "mean_iou_norm_TP": 0.091213
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.034256,
+              "mean_iou_norm_TP": 0.140414
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.042554,
+              "mean_iou_norm_TP": 0.174429
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.034086,
+              "mean_iou_norm_TP": 0.139718
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.029527,
+              "mean_iou_norm_TP": 0.121031
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.026658,
+              "mean_iou_norm_TP": 0.10927
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.025088,
+              "mean_iou_norm_TP": 0.102835
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.024204,
+              "mean_iou_norm_TP": 0.09921
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.02377,
+              "mean_iou_norm_TP": 0.097431
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.023671,
+              "mean_iou_norm_TP": 0.097027
+            }
+          }
+        }
+      }
+    },
+    "0.40": {
+      "best_alpha": 0.4,
+      "best_mean_iou_norm_TP": 0.231071,
+      "best_mean_iou_raw_TP": 0.110632,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.023635,
+          "mean_iou_raw_TP": 0.010936
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.038936,
+          "mean_iou_raw_TP": 0.017841
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.074138,
+          "mean_iou_raw_TP": 0.033849
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.1418,
+          "mean_iou_raw_TP": 0.066481
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.231071,
+          "mean_iou_raw_TP": 0.110632
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.198713,
+          "mean_iou_raw_TP": 0.095462
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.172328,
+          "mean_iou_raw_TP": 0.082508
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.15675,
+          "mean_iou_raw_TP": 0.074896
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.147574,
+          "mean_iou_raw_TP": 0.070433
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.142381,
+          "mean_iou_raw_TP": 0.067899
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.140496,
+          "mean_iou_raw_TP": 0.06695
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.473747,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.004744,
+              "mean_iou_norm_TP": 0.010015
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.008938,
+              "mean_iou_norm_TP": 0.018867
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.018556,
+              "mean_iou_norm_TP": 0.039169
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.046866,
+              "mean_iou_norm_TP": 0.098927
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.098725,
+              "mean_iou_norm_TP": 0.208391
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.088069,
+              "mean_iou_norm_TP": 0.1859
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.078309,
+              "mean_iou_norm_TP": 0.165298
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.07247,
+              "mean_iou_norm_TP": 0.152973
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.068572,
+              "mean_iou_norm_TP": 0.144743
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.06617,
+              "mean_iou_norm_TP": 0.139675
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.065496,
+              "mean_iou_norm_TP": 0.138252
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.548555,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.020485,
+              "mean_iou_norm_TP": 0.037343
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.03161,
+              "mean_iou_norm_TP": 0.057625
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.058107,
+              "mean_iou_norm_TP": 0.105927
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.114946,
+              "mean_iou_norm_TP": 0.209543
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.186643,
+              "mean_iou_norm_TP": 0.340245
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.160389,
+              "mean_iou_norm_TP": 0.292385
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.135568,
+              "mean_iou_norm_TP": 0.247137
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.121239,
+              "mean_iou_norm_TP": 0.221016
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.113304,
+              "mean_iou_norm_TP": 0.206551
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.108904,
+              "mean_iou_norm_TP": 0.198528
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.106939,
+              "mean_iou_norm_TP": 0.194947
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.32183,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.007579,
+              "mean_iou_norm_TP": 0.023548
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.012975,
+              "mean_iou_norm_TP": 0.040317
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.024884,
+              "mean_iou_norm_TP": 0.077319
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.037631,
+              "mean_iou_norm_TP": 0.116929
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.046529,
+              "mean_iou_norm_TP": 0.144576
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.037929,
+              "mean_iou_norm_TP": 0.117853
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.033647,
+              "mean_iou_norm_TP": 0.10455
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.03098,
+              "mean_iou_norm_TP": 0.096261
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.029424,
+              "mean_iou_norm_TP": 0.091427
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.028624,
+              "mean_iou_norm_TP": 0.08894
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.028414,
+              "mean_iou_norm_TP": 0.088289
+            }
+          }
+        }
+      }
+    },
+    "0.50": {
+      "best_alpha": 0.5,
+      "best_mean_iou_norm_TP": 0.229198,
+      "best_mean_iou_raw_TP": 0.113342,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.011106,
+          "mean_iou_raw_TP": 0.005382
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.01718,
+          "mean_iou_raw_TP": 0.008201
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.030958,
+          "mean_iou_raw_TP": 0.014633
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.066933,
+          "mean_iou_raw_TP": 0.03153
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.141757,
+          "mean_iou_raw_TP": 0.069088
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.229198,
+          "mean_iou_raw_TP": 0.113342
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.206916,
+          "mean_iou_raw_TP": 0.102634
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.18256,
+          "mean_iou_raw_TP": 0.090445
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.168,
+          "mean_iou_raw_TP": 0.08307
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.160157,
+          "mean_iou_raw_TP": 0.079108
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.15736,
+          "mean_iou_raw_TP": 0.077651
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.493286,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.001975,
+              "mean_iou_norm_TP": 0.004004
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.003263,
+              "mean_iou_norm_TP": 0.006615
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.006734,
+              "mean_iou_norm_TP": 0.013652
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.017789,
+              "mean_iou_norm_TP": 0.036063
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.05107,
+              "mean_iou_norm_TP": 0.10353
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.100625,
+              "mean_iou_norm_TP": 0.20399
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.093502,
+              "mean_iou_norm_TP": 0.18955
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.084019,
+              "mean_iou_norm_TP": 0.170325
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.078078,
+              "mean_iou_norm_TP": 0.158281
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.075161,
+              "mean_iou_norm_TP": 0.152369
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.074271,
+              "mean_iou_norm_TP": 0.150564
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.543882,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.010462,
+              "mean_iou_norm_TP": 0.019236
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.014871,
+              "mean_iou_norm_TP": 0.027343
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.024779,
+              "mean_iou_norm_TP": 0.045559
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.05004,
+              "mean_iou_norm_TP": 0.092006
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.116879,
+              "mean_iou_norm_TP": 0.214897
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.189989,
+              "mean_iou_norm_TP": 0.349319
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.172316,
+              "mean_iou_norm_TP": 0.316826
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.14983,
+              "mean_iou_norm_TP": 0.275483
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.135781,
+              "mean_iou_norm_TP": 0.249651
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.128102,
+              "mean_iou_norm_TP": 0.235533
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.124831,
+              "mean_iou_norm_TP": 0.229518
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.367962,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.003709,
+              "mean_iou_norm_TP": 0.010079
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.006469,
+              "mean_iou_norm_TP": 0.017581
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.012387,
+              "mean_iou_norm_TP": 0.033664
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.026762,
+              "mean_iou_norm_TP": 0.072729
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.039314,
+              "mean_iou_norm_TP": 0.106843
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.049412,
+              "mean_iou_norm_TP": 0.134284
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.042084,
+              "mean_iou_norm_TP": 0.114371
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.037485,
+              "mean_iou_norm_TP": 0.101872
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.03535,
+              "mean_iou_norm_TP": 0.096069
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.034062,
+              "mean_iou_norm_TP": 0.092569
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.033852,
+              "mean_iou_norm_TP": 0.091999
+            }
+          }
+        }
+      }
+    },
+    "0.60": {
+      "best_alpha": 0.6,
+      "best_mean_iou_norm_TP": 0.268014,
+      "best_mean_iou_raw_TP": 0.114379,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_norm_TP": 0.006186,
+          "mean_iou_raw_TP": 0.00266
+        },
+        "0.1": {
+          "mean_iou_norm_TP": 0.009021,
+          "mean_iou_raw_TP": 0.003805
+        },
+        "0.2": {
+          "mean_iou_norm_TP": 0.014732,
+          "mean_iou_raw_TP": 0.006128
+        },
+        "0.3": {
+          "mean_iou_norm_TP": 0.030074,
+          "mean_iou_raw_TP": 0.012259
+        },
+        "0.4": {
+          "mean_iou_norm_TP": 0.070821,
+          "mean_iou_raw_TP": 0.029151
+        },
+        "0.5": {
+          "mean_iou_norm_TP": 0.158571,
+          "mean_iou_raw_TP": 0.066958
+        },
+        "0.6": {
+          "mean_iou_norm_TP": 0.268014,
+          "mean_iou_raw_TP": 0.114379
+        },
+        "0.7": {
+          "mean_iou_norm_TP": 0.252499,
+          "mean_iou_raw_TP": 0.108073
+        },
+        "0.8": {
+          "mean_iou_norm_TP": 0.229435,
+          "mean_iou_raw_TP": 0.098151
+        },
+        "0.9": {
+          "mean_iou_norm_TP": 0.21643,
+          "mean_iou_raw_TP": 0.092448
+        },
+        "1.0": {
+          "mean_iou_norm_TP": 0.21112,
+          "mean_iou_raw_TP": 0.0901
+        }
+      },
+      "per_class": {
+        "glioma": {
+          "tp_count": 51,
+          "theoretical_best_TP": 0.428162,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.000971,
+              "mean_iou_norm_TP": 0.002268
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.001367,
+              "mean_iou_norm_TP": 0.003194
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.002329,
+              "mean_iou_norm_TP": 0.005439
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.005471,
+              "mean_iou_norm_TP": 0.012778
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.019347,
+              "mean_iou_norm_TP": 0.045186
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.053862,
+              "mean_iou_norm_TP": 0.125799
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.099573,
+              "mean_iou_norm_TP": 0.23256
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.09528,
+              "mean_iou_norm_TP": 0.222532
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.087371,
+              "mean_iou_norm_TP": 0.204061
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.083698,
+              "mean_iou_norm_TP": 0.195482
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.082473,
+              "mean_iou_norm_TP": 0.192621
+            }
+          }
+        },
+        "meningioma": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.454902,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.005719,
+              "mean_iou_norm_TP": 0.012571
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.007456,
+              "mean_iou_norm_TP": 0.016391
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.011007,
+              "mean_iou_norm_TP": 0.024196
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.018729,
+              "mean_iou_norm_TP": 0.041172
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.042512,
+              "mean_iou_norm_TP": 0.093454
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.108033,
+              "mean_iou_norm_TP": 0.237487
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.191006,
+              "mean_iou_norm_TP": 0.419884
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.182743,
+              "mean_iou_norm_TP": 0.401721
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.164783,
+              "mean_iou_norm_TP": 0.36224
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.152662,
+              "mean_iou_norm_TP": 0.335592
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.147249,
+              "mean_iou_norm_TP": 0.323695
+            }
+          }
+        },
+        "pituitary": {
+          "tp_count": 61,
+          "theoretical_best_TP": 0.346693,
+          "alpha_results": {
+            "0.0": {
+              "mean_iou_raw_TP": 0.001289,
+              "mean_iou_norm_TP": 0.003718
+            },
+            "0.1": {
+              "mean_iou_raw_TP": 0.002592,
+              "mean_iou_norm_TP": 0.007478
+            },
+            "0.2": {
+              "mean_iou_raw_TP": 0.005048,
+              "mean_iou_norm_TP": 0.014561
+            },
+            "0.3": {
+              "mean_iou_raw_TP": 0.012576,
+              "mean_iou_norm_TP": 0.036273
+            },
+            "0.4": {
+              "mean_iou_raw_TP": 0.025594,
+              "mean_iou_norm_TP": 0.073823
+            },
+            "0.5": {
+              "mean_iou_raw_TP": 0.038978,
+              "mean_iou_norm_TP": 0.112427
+            },
+            "0.6": {
+              "mean_iou_raw_TP": 0.052558,
+              "mean_iou_norm_TP": 0.151599
+            },
+            "0.7": {
+              "mean_iou_raw_TP": 0.046195,
+              "mean_iou_norm_TP": 0.133244
+            },
+            "0.8": {
+              "mean_iou_raw_TP": 0.042298,
+              "mean_iou_norm_TP": 0.122005
+            },
+            "0.9": {
+              "mean_iou_raw_TP": 0.040984,
+              "mean_iou_norm_TP": 0.118215
+            },
+            "1.0": {
+              "mean_iou_raw_TP": 0.040579,
+              "mean_iou_norm_TP": 0.117045
+            }
+          }
+        }
+      }
+    }
+  },
+  "dataset": "brisc2025",
+  "config": {
+    "model_config": "configs/model_resnet101.yaml",
+    "alpha_src_old_resnet": "results/brisc2025/resnet101/sham_optimization/optimization_results.json",
+    "seed": 42,
+    "background_seed": 42,
+    "n_per_class": 63,
+    "n_background": 16,
+    "shap_nsamples": 20,
+    "split": "test",
+    "selection": "tp",
+    "num_eval_images": 252,
+    "num_positive_images": 189,
+    "num_tp_images": 173,
+    "skipped": 0
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "purpose": "Debug Table 11 Reference IoU against old normalized_iou_summary.md values.",
+  "protocol": "ConvNeXt, test subset, TP rows for summary reference; all-positive reference included for comparison.",
+  "old_summary_source": "normalized_iou_summary.md",
+  "tau_overrides": {
+    "brain_stroke": 0.5,
+    "brats2020": 0.5,
+    "brisc2025": 0.5,
+    "isles2022": 0.4
+  },
+  "datasets": [
+    {
+      "dataset": "brain_stroke",
+      "model": "convnext_base",
+      "tau": 0.5,
+      "feature_map_size": "7x7",
+      "target_layer_output_shape": [
+        1,
+        1024,
+        7,
+        7
+      ],
+      "split": "test",
+      "seed": 42,
+      "n_per_class": 63,
+      "num_subset_records": 126
+    },
+    {
+      "dataset": "brats2020",
+      "model": "convnext_base",
+      "tau": 0.5,
+      "feature_map_size": "7x7",
+      "target_layer_output_shape": [
+        1,
+        1024,
+        7,
+        7
+      ],
+      "split": "test",
+      "seed": 42,
+      "n_per_class": 63,
+      "num_subset_records": 126
+    },
+    {
+      "dataset": "brisc2025",
+      "model": "convnext_base",
+      "tau": 0.5,
+      "feature_map_size": "7x7",
+      "target_layer_output_shape": [
+        1,
+        1024,
+        7,
+        7
+      ],
+      "split": "test",
+      "seed": 42,
+      "n_per_class": 63,
+      "num_subset_records": 252
+    },
+    {
+      "dataset": "isles2022",
+      "model": "convnext_base",
+      "tau": 0.4,
+      "feature_map_size": "7x7",
+      "target_layer_output_shape": [
+        1,
+        1024,
+        7,
+        7
+      ],
+      "split": "test",
+      "seed": 42,
+      "n_per_class": 63,
+      "num_subset_records": 126
+    }
+  ]
+}

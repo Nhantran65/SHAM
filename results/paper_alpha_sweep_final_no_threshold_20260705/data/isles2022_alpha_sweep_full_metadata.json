@@ -1,0 +1,134 @@
+{
+  "dataset": "isles2022",
+  "model": "convnext_base",
+  "metric": "TP-row scalar normalized mean IoU",
+  "alphas": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0
+  ],
+  "optimal_alpha_on_subset": 0.5,
+  "best_mean_iou_norm_TP": 0.380283,
+  "alpha_results": {
+    "0.0": {
+      "mean_iou_raw_TP": 0.00528,
+      "mean_iou_norm_TP": 0.02993
+    },
+    "0.1": {
+      "mean_iou_raw_TP": 0.007203,
+      "mean_iou_norm_TP": 0.040834
+    },
+    "0.2": {
+      "mean_iou_raw_TP": 0.011604,
+      "mean_iou_norm_TP": 0.065778
+    },
+    "0.3": {
+      "mean_iou_raw_TP": 0.036322,
+      "mean_iou_norm_TP": 0.205899
+    },
+    "0.4": {
+      "mean_iou_raw_TP": 0.061868,
+      "mean_iou_norm_TP": 0.350715
+    },
+    "0.5": {
+      "mean_iou_raw_TP": 0.067084,
+      "mean_iou_norm_TP": 0.380283
+    },
+    "0.6": {
+      "mean_iou_raw_TP": 0.06617,
+      "mean_iou_norm_TP": 0.375101
+    },
+    "0.7": {
+      "mean_iou_raw_TP": 0.063398,
+      "mean_iou_norm_TP": 0.359388
+    },
+    "0.8": {
+      "mean_iou_raw_TP": 0.06154,
+      "mean_iou_norm_TP": 0.348853
+    },
+    "0.9": {
+      "mean_iou_raw_TP": 0.060745,
+      "mean_iou_norm_TP": 0.344347
+    },
+    "1.0": {
+      "mean_iou_raw_TP": 0.060451,
+      "mean_iou_norm_TP": 0.342679
+    }
+  },
+  "per_class": {
+    "lesion": {
+      "tp_count": 43,
+      "theoretical_best_TP": 0.176406,
+      "alpha_results": {
+        "0.0": {
+          "mean_iou_raw_TP": 0.00528,
+          "mean_iou_norm_TP": 0.02993
+        },
+        "0.1": {
+          "mean_iou_raw_TP": 0.007203,
+          "mean_iou_norm_TP": 0.040834
+        },
+        "0.2": {
+          "mean_iou_raw_TP": 0.011604,
+          "mean_iou_norm_TP": 0.065778
+        },
+        "0.3": {
+          "mean_iou_raw_TP": 0.036322,
+          "mean_iou_norm_TP": 0.205899
+        },
+        "0.4": {
+          "mean_iou_raw_TP": 0.061868,
+          "mean_iou_norm_TP": 0.350715
+        },
+        "0.5": {
+          "mean_iou_raw_TP": 0.067084,
+          "mean_iou_norm_TP": 0.380283
+        },
+        "0.6": {
+          "mean_iou_raw_TP": 0.06617,
+          "mean_iou_norm_TP": 0.375101
+        },
+        "0.7": {
+          "mean_iou_raw_TP": 0.063398,
+          "mean_iou_norm_TP": 0.359388
+        },
+        "0.8": {
+          "mean_iou_raw_TP": 0.06154,
+          "mean_iou_norm_TP": 0.348853
+        },
+        "0.9": {
+          "mean_iou_raw_TP": 0.060745,
+          "mean_iou_norm_TP": 0.344347
+        },
+        "1.0": {
+          "mean_iou_raw_TP": 0.060451,
+          "mean_iou_norm_TP": 0.342679
+        }
+      }
+    }
+  },
+  "config": {
+    "tau": 0.4,
+    "tau_src": "CLI override --tau_override=0.4",
+    "gamma": 0.9,
+    "shap_nsamples": 20,
+    "n_per_class": 63,
+    "n_background": 16,
+    "seed": 42,
+    "split": "test",
+    "selection": "tp",
+    "normalization": "TP-row scalar",
+    "background_seed": 42,
+    "num_eval_images": 126,
+    "num_positive_images": 63,
+    "num_tp_images": 43
+  }
+}

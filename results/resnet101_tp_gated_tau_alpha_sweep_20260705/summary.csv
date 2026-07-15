@@ -1,0 +1,5 @@
+dataset,best_tau,best_alpha,best_mean_iou_norm_TP,best_mean_iou_raw_TP,num_positive_images,num_tp_images
+brain_stroke,0.25,0.2,0.292175,0.077471,63,54
+brats2020,0.10,0.2,0.530145,0.130299,63,52
+brisc2025,0.10,0.1,0.360024,0.073988,189,173
+isles2022,0.10,0.2,0.375484,0.024929,63,27

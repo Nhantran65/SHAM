@@ -1,0 +1,11 @@
+section,dataset,target_class,reference_iou_raw,reference_norm,gradcam,shap,sham
+Negative / no-lesion classes,Brain Stroke,Normal,N/A,N/A,N/A,N/A,N/A
+Negative / no-lesion classes,BraTS2020,No Tumor,N/A,N/A,N/A,N/A,N/A
+Negative / no-lesion classes,BRISC2025,No Tumor,N/A,N/A,N/A,N/A,N/A
+Negative / no-lesion classes,ISLES2022,Normal,N/A,N/A,N/A,N/A,N/A
+Lesion-positive classes,Brain Stroke,Stroke,0.382843,1.000000,0.278969,0.058633,0.413092
+Lesion-positive classes,BraTS2020,Tumor,0.508693,1.000000,0.610854,0.016560,0.722104
+Lesion-positive classes,BRISC2025,Glioma,0.486558,1.000000,0.165337,0.007849,0.166079
+Lesion-positive classes,BRISC2025,Meningioma,0.547223,1.000000,0.653377,0.034825,0.685898
+Lesion-positive classes,BRISC2025,Pituitary,0.363033,1.000000,0.012161,0.016615,0.012645
+Lesion-positive classes,ISLES2022,Stroke,0.176406,1.000000,0.342679,0.029930,0.380283

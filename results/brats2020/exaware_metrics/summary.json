@@ -1,0 +1,53 @@
+{
+  "dataset": "brats2020",
+  "metrics": {
+    "per_class": {
+      "has_tumor": {
+        "TP_cls": 56,
+        "FP": 16,
+        "FN": 7,
+        "TP_iou": 20.283115,
+        "TP_niou": 38.494563,
+        "theoretical_best": 0.484111,
+        "n_clipped": 7,
+        "mean_iou_TP": 0.362198,
+        "ex_precision": 0.28171,
+        "ex_recall": 0.321954,
+        "ex_f1": 0.300491,
+        "mean_niou_TP": 0.687403,
+        "ex_precision_norm": 0.534647,
+        "ex_recall_norm": 0.611025,
+        "ex_f1_norm": 0.57029
+      }
+    },
+    "macro": {
+      "ex_precision": 0.28171,
+      "ex_recall": 0.321954,
+      "ex_f1": 0.300491,
+      "mean_iou_TP": 0.362198,
+      "ex_precision_norm": 0.534647,
+      "ex_recall_norm": 0.611025,
+      "ex_f1_norm": 0.57029,
+      "mean_niou_TP": 0.687403
+    }
+  },
+  "config": {
+    "model": "convnext_base",
+    "alpha": 0.5,
+    "alpha_src": "results/brats2020/sham_optimization/optimization_results.json",
+    "tau": 0.4,
+    "tau_src": "brats2020/evaluate_iou_by_class.py:34 _IOU_THRESHOLD",
+    "gamma": 0.9,
+    "gamma_src": "model_cfg.get('sham',{}).get('gamma_correction', 0.9) fallback",
+    "tau_grid_provenance": "alpha* grid-search used tau=0.2 (src/pipelines/optimize_alpha.py:459); canonical evaluation uses per-dataset tau above",
+    "seed": 42,
+    "n_per_class": 63,
+    "n_background": 16,
+    "split": "test",
+    "background_split": "train",
+    "positive_classes": [
+      "has_tumor"
+    ],
+    "num_eval_images": 126
+  }
+}

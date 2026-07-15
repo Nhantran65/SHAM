@@ -1,0 +1,53 @@
+{
+  "dataset": "brain_stroke",
+  "metrics": {
+    "per_class": {
+      "stroke": {
+        "TP_cls": 60,
+        "FP": 2,
+        "FN": 3,
+        "TP_iou": 10.005567,
+        "TP_niou": 30.381394,
+        "theoretical_best": 0.371945,
+        "n_clipped": 18,
+        "mean_iou_TP": 0.166759,
+        "ex_precision": 0.16138,
+        "ex_recall": 0.158819,
+        "ex_f1": 0.160089,
+        "mean_niou_TP": 0.506357,
+        "ex_precision_norm": 0.490022,
+        "ex_recall_norm": 0.482244,
+        "ex_f1_norm": 0.486102
+      }
+    },
+    "macro": {
+      "ex_precision": 0.16138,
+      "ex_recall": 0.158819,
+      "ex_f1": 0.160089,
+      "mean_iou_TP": 0.166759,
+      "ex_precision_norm": 0.490022,
+      "ex_recall_norm": 0.482244,
+      "ex_f1_norm": 0.486102,
+      "mean_niou_TP": 0.506357
+    }
+  },
+  "config": {
+    "model": "convnext_base",
+    "alpha": 0.5,
+    "alpha_src": "results/brain_stroke/sham_optimization/optimization_results.json",
+    "tau": 0.5,
+    "tau_src": "brain_stroke/evaluate_iou_by_class.py arg default (canonical evaluation)",
+    "gamma": 0.9,
+    "gamma_src": "model_cfg.get('sham',{}).get('gamma_correction', 0.9) fallback",
+    "tau_grid_provenance": "alpha* grid-search used tau=0.2 (src/pipelines/optimize_alpha.py:459); canonical evaluation uses per-dataset tau above",
+    "seed": 42,
+    "n_per_class": 63,
+    "n_background": 16,
+    "split": "test",
+    "background_split": "train",
+    "positive_classes": [
+      "stroke"
+    ],
+    "num_eval_images": 126
+  }
+}

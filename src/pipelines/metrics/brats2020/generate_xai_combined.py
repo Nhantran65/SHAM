@@ -239,6 +239,7 @@ def save_combined_visualization(
     gt_label: str,
     pred_label: str,
     output_path: Path,
+    iou_threshold: float = _IOU_THRESHOLD,
 ):
     """5-panel image: Original | GT Mask | Grad-CAM | SHAP(pos) | SHAM
     with per-panel IoU@0.5 shown in titles.
@@ -247,9 +248,9 @@ def save_combined_visualization(
     def fmt(v: float) -> str:
         return f"IoU={v:.3f}" if not np.isnan(v) else "IoU=N/A"
 
-    iou_gc   = compute_iou(heatmap_gc,                  mask_np)
-    iou_shap = compute_iou(np.maximum(heatmap_shap, 0), mask_np)
-    iou_sham = compute_iou(heatmap_sham,                mask_np)
+    iou_gc   = compute_iou(heatmap_gc,                  mask_np, threshold=iou_threshold)
+    iou_shap = compute_iou(np.maximum(heatmap_shap, 0), mask_np, threshold=iou_threshold)
+    iou_sham = compute_iou(heatmap_sham,                mask_np, threshold=iou_threshold)
 
     orig_uint8 = (original_np * 255).astype(np.uint8)
 
@@ -317,6 +318,8 @@ def parse_args():
                         help="SHAM gamma exponent (frozen: 0.9)")
     parser.add_argument("--denoise_threshold", type=float, default=0.0,
                         help="SHAM denoise threshold — 0.0: no denoising (matches pointing_game_sham.py)")
+    parser.add_argument("--iou_threshold", type=float, default=_IOU_THRESHOLD,
+                        help="Binarize threshold for IoU titles")
     parser.add_argument("--num_background", type=int, default=8,
                         help="Background samples for SHAP (matches pointing_game_sham.py)")
     parser.add_argument("--device", type=str, default="cuda:1",
@@ -461,6 +464,7 @@ def main():
             gt_label=gt_label,
             pred_label=pred_label,
             output_path=out_path,
+            iou_threshold=args.iou_threshold,
         )
 
         gc.collect()

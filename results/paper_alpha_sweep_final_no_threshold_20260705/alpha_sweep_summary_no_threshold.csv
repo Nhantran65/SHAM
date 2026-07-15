@@ -1,0 +1,5 @@
+dataset,optimal_alpha,best_mean_iou_norm_TP,best_mean_iou_raw_TP
+Brain Stroke,0.5,0.413092,0.158149
+BraTS2020,0.6,0.722104,0.367329
+BRISC2025,0.7,0.288207,0.153579
+ISLES2022,0.5,0.380283,0.067084

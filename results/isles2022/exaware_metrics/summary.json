@@ -1,0 +1,53 @@
+{
+  "dataset": "isles2022",
+  "metrics": {
+    "per_class": {
+      "lesion": {
+        "TP_cls": 43,
+        "FP": 22,
+        "FN": 20,
+        "TP_iou": 2.103578,
+        "TP_niou": 11.603527,
+        "theoretical_best": 0.09796,
+        "n_clipped": 0,
+        "mean_iou_TP": 0.04892,
+        "ex_precision": 0.032363,
+        "ex_recall": 0.03339,
+        "ex_f1": 0.032868,
+        "mean_niou_TP": 0.269849,
+        "ex_precision_norm": 0.178516,
+        "ex_recall_norm": 0.184183,
+        "ex_f1_norm": 0.181305
+      }
+    },
+    "macro": {
+      "ex_precision": 0.032363,
+      "ex_recall": 0.03339,
+      "ex_f1": 0.032868,
+      "mean_iou_TP": 0.04892,
+      "ex_precision_norm": 0.178516,
+      "ex_recall_norm": 0.184183,
+      "ex_f1_norm": 0.181305,
+      "mean_niou_TP": 0.269849
+    }
+  },
+  "config": {
+    "model": "convnext_base",
+    "alpha": 0.6,
+    "alpha_src": "results/isles2022/sham_optimization/optimization_results.json",
+    "tau": 0.25,
+    "tau_src": "isles2022/evaluate_iou_by_class.py:33 _IOU_THRESHOLD",
+    "gamma": 0.9,
+    "gamma_src": "model_cfg.get('sham',{}).get('gamma_correction', 0.9) fallback",
+    "tau_grid_provenance": "alpha* grid-search used tau=0.2 (src/pipelines/optimize_alpha.py:459); canonical evaluation uses per-dataset tau above",
+    "seed": 42,
+    "n_per_class": 63,
+    "n_background": 16,
+    "split": "test",
+    "background_split": "train",
+    "positive_classes": [
+      "lesion"
+    ],
+    "num_eval_images": 126
+  }
+}

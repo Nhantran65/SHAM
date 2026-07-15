@@ -1,0 +1,89 @@
+{
+  "dataset": "brisc2025",
+  "metrics": {
+    "per_class": {
+      "glioma": {
+        "TP_cls": 62,
+        "FP": 0,
+        "FN": 1,
+        "TP_iou": 4.95735,
+        "TP_niou": 11.790283,
+        "theoretical_best": 0.487889,
+        "n_clipped": 1,
+        "mean_iou_TP": 0.079957,
+        "ex_precision": 0.079957,
+        "ex_recall": 0.078688,
+        "ex_f1": 0.079318,
+        "mean_niou_TP": 0.190166,
+        "ex_precision_norm": 0.190166,
+        "ex_recall_norm": 0.187147,
+        "ex_f1_norm": 0.188645
+      },
+      "meningioma": {
+        "TP_cls": 62,
+        "FP": 2,
+        "FN": 1,
+        "TP_iou": 23.543842,
+        "TP_niou": 43.905166,
+        "theoretical_best": 0.542741,
+        "n_clipped": 5,
+        "mean_iou_TP": 0.379739,
+        "ex_precision": 0.367873,
+        "ex_recall": 0.373712,
+        "ex_f1": 0.370769,
+        "mean_niou_TP": 0.708148,
+        "ex_precision_norm": 0.686018,
+        "ex_recall_norm": 0.696907,
+        "ex_f1_norm": 0.69142
+      },
+      "pituitary": {
+        "TP_cls": 61,
+        "FP": 2,
+        "FN": 2,
+        "TP_iou": 0.380884,
+        "TP_niou": 1.02941,
+        "theoretical_best": 0.368831,
+        "n_clipped": 0,
+        "mean_iou_TP": 0.006244,
+        "ex_precision": 0.006046,
+        "ex_recall": 0.006046,
+        "ex_f1": 0.006046,
+        "mean_niou_TP": 0.016876,
+        "ex_precision_norm": 0.01634,
+        "ex_recall_norm": 0.01634,
+        "ex_f1_norm": 0.01634
+      }
+    },
+    "macro": {
+      "ex_precision": 0.151292,
+      "ex_recall": 0.152815,
+      "ex_f1": 0.152044,
+      "mean_iou_TP": 0.155313,
+      "ex_precision_norm": 0.297508,
+      "ex_recall_norm": 0.300131,
+      "ex_f1_norm": 0.298802,
+      "mean_niou_TP": 0.305063
+    }
+  },
+  "config": {
+    "model": "convnext_base",
+    "alpha": 0.7,
+    "alpha_src": "results/brisc2025/sham_optimization/optimization_results.json",
+    "tau": 0.5,
+    "tau_src": "brisc2025/evaluate_iou_by_class.py:32 _IOU_THRESHOLD",
+    "gamma": 0.9,
+    "gamma_src": "model_cfg.get('sham',{}).get('gamma_correction', 0.9) fallback",
+    "tau_grid_provenance": "alpha* grid-search used tau=0.2 (src/pipelines/optimize_alpha.py:459); canonical evaluation uses per-dataset tau above",
+    "seed": 42,
+    "n_per_class": 63,
+    "n_background": 16,
+    "split": "test",
+    "background_split": "train",
+    "positive_classes": [
+      "glioma",
+      "meningioma",
+      "pituitary"
+    ],
+    "num_eval_images": 252
+  }
+}

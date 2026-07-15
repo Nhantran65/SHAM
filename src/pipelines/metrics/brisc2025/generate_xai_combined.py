@@ -68,6 +68,8 @@ def infer_brisc_class_from_name(img_path: Path) -> str:
         return "meningioma"
     if "_pi_" in fname:
         return "pituitary"
+    if "_no_" in fname:
+        return "no_tumor"
     return "unknown"
 
 
@@ -228,15 +230,16 @@ def save_combined_visualization(
     gt_label: str,
     pred_label: str,
     output_path: Path,
+    iou_threshold: float = _IOU_THRESHOLD,
 ):
     """5-panel: Original | GT Mask | Grad-CAM | SHAP(pos) | SHAM — with IoU@threshold titles."""
 
     def fmt(v: float) -> str:
         return f"IoU={v:.3f}" if not np.isnan(v) else "IoU=N/A"
 
-    iou_gc   = compute_iou(heatmap_gc,                  mask_np)
-    iou_shap = compute_iou(np.maximum(heatmap_shap, 0), mask_np)
-    iou_sham = compute_iou(heatmap_sham,                mask_np)
+    iou_gc   = compute_iou(heatmap_gc,                  mask_np, threshold=iou_threshold)
+    iou_shap = compute_iou(np.maximum(heatmap_shap, 0), mask_np, threshold=iou_threshold)
+    iou_sham = compute_iou(heatmap_sham,                mask_np, threshold=iou_threshold)
 
     orig_u8 = (original_np * 255).astype(np.uint8)
 
@@ -434,6 +437,7 @@ def main():
             gt_label=gt_label,
             pred_label=pred_label,
             output_path=out_path,
+            iou_threshold=args.iou_threshold,
         )
 
         gc.collect()

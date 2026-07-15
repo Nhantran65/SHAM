@@ -172,6 +172,7 @@ def save_combined_visualization(
     gt_label: str,
     pred_label: str,
     output_path: Path,
+    iou_threshold: float = 0.5,
 ):
     """Save a 5-panel combined image: Original | GT Mask | Grad-CAM | SHAP | SHAM.
     IoU@0.5 is computed per method and shown in each panel title.
@@ -180,10 +181,9 @@ def save_combined_visualization(
     def fmt_iou(v: float) -> str:
         return f"IoU={v:.3f}" if not np.isnan(v) else "IoU=N/A"
 
-    # Compute IoU per method (threshold=0.5 on normalized heatmap)
-    iou_gc   = compute_iou(heatmap_gc,                  mask_np)
-    iou_shap = compute_iou(np.maximum(heatmap_shap, 0), mask_np)   # positive-only
-    iou_sham = compute_iou(heatmap_sham,                mask_np)
+    iou_gc   = compute_iou(heatmap_gc,                  mask_np, threshold=iou_threshold)
+    iou_shap = compute_iou(np.maximum(heatmap_shap, 0), mask_np, threshold=iou_threshold)
+    iou_sham = compute_iou(heatmap_sham,                mask_np, threshold=iou_threshold)
 
     # Build panels
     orig_uint8 = (original_np * 255).astype(np.uint8)
@@ -285,7 +285,7 @@ def run_brain_stroke(args):
     bg_tensors = load_background_tensors(samples, transform, device, n_bg=10, seed=args.seed)
     explainer = create_sham_explainer(model, bg_tensors, device)
 
-    output_dir = PROJECT_ROOT / "results/brain_stroke/xai_visualizations_debug"
+    output_dir = PROJECT_ROOT / (args.output_dir or "results/brain_stroke/xai_visualizations_debug")
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"[INFO] Output directory: {output_dir}")
 
@@ -349,6 +349,7 @@ def run_brain_stroke(args):
             gt_label=gt_name,
             pred_label=pred_binary,
             output_path=out_path,
+            iou_threshold=args.iou_threshold,
         )
 
         gc.collect()
@@ -384,8 +385,16 @@ def parse_args():
         help="SHAM alpha (Grad-CAM weight, default: 0.5 for brain_stroke)"
     )
     parser.add_argument(
+        "--iou_threshold", type=float, default=0.5,
+        help="Binarize threshold for IoU titles (default: 0.5)"
+    )
+    parser.add_argument(
         "--seed", type=int, default=42,
         help="Random seed for reproducibility (default: 42)"
+    )
+    parser.add_argument(
+        "--output_dir", type=str, default=None,
+        help="Output directory relative to project root"
     )
     parser.add_argument(
         "--device", type=str, default="cuda:1",
